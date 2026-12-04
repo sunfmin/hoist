@@ -227,3 +227,28 @@ fn write(path: &Path, text: &str) -> io::Result<()> {
         let _ = fs::remove_file(beside);
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rename that fails (here, onto a directory that holds a file)
+    /// errs, and takes the file it wrote beside the path away with it.
+    #[test]
+    fn a_failed_write_leaves_nothing_beside_the_path() {
+        let dir = env::temp_dir().join(format!("hoist-service-write-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("hoist.toml");
+        fs::create_dir_all(path.join("held")).unwrap();
+
+        assert!(write(&path, "service = \"x\"\n").is_err());
+
+        let mut left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["hoist.toml"]);
+    }
+}
