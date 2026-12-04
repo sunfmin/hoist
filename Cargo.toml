@@ -18,7 +18,7 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 # The help, at the agent-cli commit this skeleton was written from.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "5a0774f83e5ac225c2b803baeca2381ddda1c117" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "ba1d933722065f06b9ef9dc24ad0d7830893e191" }
 # The launch configuration's user data, which the cloud takes in base64.
 base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
