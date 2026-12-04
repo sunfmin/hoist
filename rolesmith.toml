@@ -1,0 +1,6 @@
+[[role]]
+name = "rust-cli-coder"
+source = "felix"
+url = "https://github.com/sunfmin/lore"
+rev = "26af22d326dff9a6201f149b9f1dd4b07fbb98d3"
+into = ["claude-code"]

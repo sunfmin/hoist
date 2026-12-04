@@ -1,0 +1,39 @@
+# ./gate.sh off the host: on macOS, the only platform the fits ship for,
+# each fit gate.sh runs installed from Homebrew's sunfmin/tap at TAP_REV, the
+# one place their versions move.
+name: gate
+on:
+  push:
+  pull_request:
+env:
+  TAP_REV: "bafceafbdd3d6d0a4975831e623fc19f13c105d0"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_FROM_API: "1"
+jobs:
+  gate:
+    runs-on: macos-15
+    steps:
+      # slimfit and truefit take a change against its merge base with
+      # origin/HEAD.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git remote set-head origin --auto
+      - name: The fits and Flux, from the tap at TAP_REV
+        run: |
+          brew tap sunfmin/tap
+          git -C "$(brew --repo sunfmin/tap)" fetch -q origin "$TAP_REV"
+          git -C "$(brew --repo sunfmin/tap)" checkout -q "$TAP_REV"
+          brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/flux-toolchain
+          slimfit --version
+          truefit --version
+          docfit --version
+      # The nightly gate.sh runs, the one flux-toolchain names: the line
+      # verify.sh names to install it, run when it names one.
+      - name: The nightly gate.sh runs
+        run: sh -c "$(./verify.sh --toolchain 2>&1 >/dev/null | sed -n 's/.*Install it: //p')"
+      # The test runners slimfit drives.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-llvm-cov,cargo-mutants
+      - run: ./gate.sh

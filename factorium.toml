@@ -1,0 +1,29 @@
+# How factorium gates hoist: gate.sh is the one definition of "may land"
+# (`agent-cli help gate`).
+[gate]
+fast = "./gate.sh"
+# About twice what `./gate.sh` takes from an empty target on a quiet host:
+# time it, and set it so.
+fast_limit = 600
+# Records a command rewrites whole: on a merge conflict take either side and
+# run it again.
+regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
+# `slow` holds only what the fast gate lacks, never ./gate.sh: release
+# builds, `truefit model` and its traces. Name their script here once the
+# tool has one.
+
+# A release, as `agent-cli help release` says: Linux and Windows built here
+# and put on the tap's release, the universal macOS build, then the tap's
+# run, which signs and notarizes it (packaging/release.sh, which waits at
+# most 2400s).
+[cut]
+steps = ["packaging/release.sh cut $FACTORIUM_VERSION"]
+formula = "sunfmin/tap/hoist"
+limit = 2700
+
+# What finds debt, not regressions: each fit files its tasks as issues here,
+# and agent-cli the tool's drift from the rules.
+[idle]
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all"
+every = 86400
+limit = 3600

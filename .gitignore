@@ -1,0 +1,19 @@
+target/
+.slimfit/out
+# rolesmith: generated from rolesmith.toml; `rolesmith sync` rewrites these lines
+/.rolesmith/
+/.claude/skills/rolesmith-coder-codebase-design/
+/.claude/skills/rolesmith-coder-complexity-review/
+/.claude/skills/rolesmith-coder-diagnosing-bugs/
+/.claude/skills/rolesmith-coder-domain-modeling/
+/.claude/skills/rolesmith-coder-single-source-of-truth/
+/.claude/skills/rolesmith-coder-tdd/
+/.claude/skills/rolesmith-coder-writing-for-agents/
+/.claude/skills/rolesmith-coder/
+/.claude/skills/rolesmith-factorium-hand-file-issues/
+/.claude/skills/rolesmith-factorium-hand-wire-fits/
+/.claude/skills/rolesmith-factorium-hand/
+/.claude/skills/rolesmith-rust-cli-coder-agent-cli/
+/.claude/skills/rolesmith-rust-cli-coder-hand-in/
+/.claude/skills/rolesmith-rust-cli-coder/
+# rolesmith: end

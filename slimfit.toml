@@ -1,0 +1,11 @@
+# The tests slimfit runs in place of cargo's (`slimfit help factorium`), by
+# its Rust preset; `slimfit init` measures them into .slimfit/baseline.json.
+[[suite]]
+name = "rust"
+preset = "rust"
+root = "."
+
+# The mutants of everything since the base run at promotion, none at a
+# landing (`slimfit help factorium`).
+[check]
+mutants_target = "origin/main"

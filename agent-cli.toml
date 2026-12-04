@@ -1,0 +1,6 @@
+# What this tool chose at `agent-cli new`, and the skeleton it was made from:
+# `agent-cli help capabilities`.
+name = "hoist"
+skeleton = 8
+with = []
+release = true

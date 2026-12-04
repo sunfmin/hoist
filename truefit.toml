@@ -1,0 +1,8 @@
+# What truefit holds here: each promise a decision makes, tied to the test
+# that keeps it (`truefit --help`, "truefit promise"). A decision lives in an
+# ADR, docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
+# tool's agents what to do, and promises nothing of the tool.
+[promises]
+sources = ["docs/adr/*.md"]
+# nextest prints `<binary> <test>`; truefit matches a name after `::`.
+tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
