@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 pub mod cloud;
 pub mod config;
 pub mod init;
+pub mod migrate;
 pub mod secrets;
 
 /// The binary's name, as its messages write it.
@@ -74,6 +75,18 @@ pub enum Request {
         env: Vec<String>,
         program: Vec<String>,
     },
+    /// `hoist migrate`: runs release `version`'s migration once on a
+    /// one-off instance of each region of `hoist.toml` in `dir` (or
+    /// `region`), against its store.
+    Migrate {
+        dir: String,
+        region: Option<String>,
+        version: String,
+    },
+    /// `hoist migrate run`, on that instance: holds the store's migration
+    /// lock while `program` runs, the store's connection string in the
+    /// environment variable `store`.
+    MigrateRun { store: String, program: Vec<String> },
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -101,6 +114,10 @@ pub enum Answer {
     /// `secrets check`'s answer: the vault, and each variable whose
     /// reference is in it; never a value.
     SecretsChecked { vault: String, checked: Vec<String> },
+    /// `migrate`'s answer: each region's store, before and after.
+    Migrated { migrated: Vec<RegionMigrated> },
+    /// `migrate run`'s answer: the store's version before and after.
+    Versions(migrate::Versions),
     /// A refused command: what went wrong, every fault at once.
     Refused { error: String, faults: Vec<Fault> },
 }
@@ -129,6 +146,17 @@ pub struct Write {
     pub call: String,
     pub resource: cloud::Kind,
     pub name: String,
+}
+
+/// What `migrate` did in one region: release `version`'s migration, and
+/// the store's version before and after it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionMigrated {
+    pub region: String,
+    pub location: String,
+    pub version: String,
+    #[serde(flatten)]
+    pub versions: migrate::Versions,
 }
 
 /// What `doctor` found, and the line that fixes it.
@@ -174,6 +202,12 @@ pub enum Refusal {
     Unsettled,
     /// A reference of `[secrets.env]` is not in 1Password: the message names the variable and the reference, never a value.
     Secret,
+    /// Another `hoist migrate` holds the store's migration lock: this one ran nothing. Wait for it to end, then run it again.
+    Locked,
+    /// The release's migration command failed: the message holds what it printed and the store's version before it. Nothing else ran.
+    Migration,
+    /// The store could not be reached or read: the message says what Postgres answered.
+    Store,
 }
 
 impl Refusal {
@@ -192,6 +226,9 @@ impl Refusal {
             Refusal::Tool => ExitCode::new(11),
             Refusal::Unsettled => ExitCode::new(12),
             Refusal::Secret => ExitCode::new(13),
+            Refusal::Locked => ExitCode::new(14),
+            Refusal::Migration => ExitCode::new(15),
+            Refusal::Store => ExitCode::new(16),
         }
     }
 }

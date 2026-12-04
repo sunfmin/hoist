@@ -3,6 +3,7 @@
 //! in-process, and with `serve` a server calls it for a client.
 
 mod curl;
+mod migrate_run;
 mod secrets;
 mod tc3;
 mod tencent;
@@ -14,10 +15,12 @@ use std::{
     process::{Command, Stdio},
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hoist_core::{
-    Answer, Finding, Request, cloud,
+    Answer, Finding, Request, VERSION, cloud,
     config::{self, Config},
     init::{self, Init, Step},
+    migrate,
 };
 
 /// Answers `request`: the one function every command runs through.
@@ -46,6 +49,12 @@ pub fn handle(request: Request) -> Answer {
             env,
             program,
         } => secrets::run(token_url.as_deref(), &env, &program),
+        Request::MigrateRun { store, program } => migrate_run::run(&store, &program),
+        Request::Migrate {
+            dir,
+            region,
+            version,
+        } => run_migrate(&dir, region.as_deref(), &version),
     }
 }
 
@@ -138,14 +147,65 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
     Answer::Applied { applied }
 }
 
+/// `hoist migrate`: release `version`'s migration run on a one-off
+/// instance of each region in turn, stopping at the first refused.
+fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
+    if !migrate::is_version(version) {
+        return Answer::refused(vec![migrate::bad_version(version)]);
+    }
+    let (config, credentials) = match reachable(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let Some(migration) = &config.migrate else {
+        return Answer::refused(vec![migrate::unconfigured()]);
+    };
+    let env = config.secrets.env();
+    // `[migrate]` names a secret, so the instance needs the token.
+    let token = match secrets::token() {
+        Ok(token) => token,
+        Err(fault) => return Answer::refused(vec![fault]),
+    };
+    let user_data = STANDARD.encode(migrate::user_data(&config.service, &token));
+    let command = migrate::command(&migrate::Run {
+        service: &config.service,
+        binary: &config.binary,
+        migrate: migration,
+        env,
+        version,
+        hoist: VERSION,
+    });
+    let migration = tencent::Migration {
+        version,
+        user_data: &user_data,
+        command: &command,
+        poll: tencent::poll(env::var(tencent::POLL).ok()),
+    };
+    let mut migrated = Vec::new();
+    for region in tencent::regions(&config, only).unwrap_or_default() {
+        match tencent::migrate(&config, region, &credentials, &migration) {
+            Ok(region) => migrated.push(region),
+            Err(faults) => return Answer::refused(faults),
+        }
+    }
+    Answer::Migrated { migrated }
+}
+
+/// The file, checked to hold `only` when it is given, and the cloud's
+/// credentials; or the answer refusing the command.
+fn reachable(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
+    let config = load(dir)?;
+    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
+    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok((config, credentials))
+}
+
 /// What `plan` and `apply` need: the file, checked to hold `only` when it
 /// is given, the credentials, and the launch configuration's user data
 /// (which needs the service account's token when the file names secrets);
 /// or the answer refusing the command.
 fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials, String), Answer> {
-    let config = load(dir)?;
-    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
-    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    let (config, credentials) = reachable(dir, only)?;
     let user_data = secrets::user_data(&config).map_err(|fault| Answer::refused(vec![fault]))?;
     Ok((config, credentials, user_data))
 }

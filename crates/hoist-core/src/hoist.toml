@@ -38,6 +38,16 @@ profile = "{service}"
 # `hoist secrets check` sees that each is in the vault.
 # DATABASE_URL = "op://{service}/postgres/url"
 
+# The service's database migration, which `hoist migrate` runs once before
+# each release, never each instance at its start. Leave it out for a service
+# with no store.
+# [migrate]
+# The variable of [secrets.env] that holds the store's connection string.
+# store = "DATABASE_URL"
+# The binary's arguments for a command that opens the store, and so runs
+# each migration step it has not run.
+# args = ["doctor"]
+
 # One table per region the service runs in, each a whole copy of it: its own
 # instances, load balancer, Postgres and bucket.
 [[region]]

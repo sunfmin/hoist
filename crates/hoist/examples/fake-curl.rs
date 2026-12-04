@@ -19,6 +19,10 @@
 //!   (every API call answers `UnauthorizedOperation`), `refused` (every write
 //!   answers `InvalidParameterValue`), `signature` (every API call answers
 //!   `AuthFailure.SignatureFailure`).
+//! - `RunCommand` of TAT runs nothing: its task answers what the state's
+//!   `tat_output` holds (a text, `{"before": 0, "after": 0}` when there is
+//!   none) and exits `tat_exit` (0), after one read while running. An
+//!   instance it makes is `PENDING` for its first Describe.
 //! - A load balancer it makes is `Status` 0 for its first Describe, a
 //!   Postgres `creating` for its first: what hoist waits for.
 
@@ -29,6 +33,7 @@ use std::{
     process::ExitCode,
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Map, Value, json};
 
 /// The AppId of the fake account.
@@ -343,6 +348,70 @@ fn answer(state: &mut Value, action: &str, region: &str, body: &Value) -> Value 
                 |database| holds(database, "DBInstanceName", name),
             )
         }
+        "DescribeInstances" => {
+            let ids = body["InstanceIds"].clone();
+            let listed = listed(
+                state,
+                region,
+                "instances",
+                "InstanceSet",
+                None,
+                |instance| {
+                    ids.as_array()
+                        .is_some_and(|ids| ids.contains(&instance["InstanceId"]))
+                        && instance["InstanceState"] != "TERMINATED"
+                },
+            );
+            // Pending for its first read, running after.
+            for instance in items(state, region, "instances") {
+                if instance["InstanceState"] == "PENDING" {
+                    instance["InstanceState"] = json!("RUNNING");
+                }
+            }
+            listed
+        }
+        "DescribeAutomationAgentStatus" => {
+            let ids = body["InstanceIds"].clone();
+            let agents: Vec<Value> = items(state, region, "instances")
+                .iter()
+                .filter(|instance| {
+                    ids.as_array()
+                        .is_some_and(|ids| ids.contains(&instance["InstanceId"]))
+                })
+                .map(|instance| {
+                    let online = instance["InstanceState"] == "RUNNING";
+                    json!({
+                        "InstanceId": instance["InstanceId"],
+                        "AgentStatus": if online { "Online" } else { "Offline" },
+                    })
+                })
+                .collect();
+            json!({ "TotalCount": agents.len(), "AutomationAgentSet": agents })
+        }
+        "DescribeInvocationTasks" => {
+            let invocation = filter(body, "invocation-id").map(String::from);
+            let (output, exit) = (state["tat_output"].clone(), state["tat_exit"].clone());
+            let tasks = items(state, region, "invocations");
+            let Some(task) = tasks
+                .iter_mut()
+                .find(|task| task["InvocationId"].as_str() == invocation.as_deref())
+            else {
+                return json!({ "TotalCount": 0, "InvocationTaskSet": [] });
+            };
+            let answered = task.clone();
+            // Running for its first read, then ended as the test seeded it.
+            task["TaskStatus"] = json!(if exit.as_i64().unwrap_or(0) == 0 {
+                "SUCCESS"
+            } else {
+                "FAILED"
+            });
+            let printed = output.as_str().unwrap_or("{\"before\": 0, \"after\": 0}\n");
+            task["TaskResult"] = json!({
+                "ExitCode": exit.as_i64().unwrap_or(0),
+                "Output": STANDARD.encode(printed),
+            });
+            json!({ "TotalCount": 1, "InvocationTaskSet": [answered] })
+        }
         "DescribeClasses" => json!({ "ClassInfoSet": [
             { "SpecCode": "pg.it.medium4", "CPU": 2, "Memory": 4096, "MaxStorage": 2000, "MinStorage": 10, "QPS": 4000 },
             { "SpecCode": "pg.it.large8", "CPU": 4, "Memory": 8192, "MaxStorage": 4000, "MinStorage": 10, "QPS": 8000 },
@@ -597,6 +666,51 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
             let id = database["DBInstanceId"].clone();
             items(state, region, "databases").push(database);
             json!({ "DealNames": ["20261204000001"], "BillId": "", "DBInstanceIdSet": [id] })
+        }
+        "RunInstances" => {
+            let instance = json!({
+                "InstanceId": id(state, "ins"),
+                "InstanceName": body["InstanceName"],
+                "InstanceState": "PENDING",
+                "InstanceType": body["InstanceType"],
+                "ImageId": body["ImageId"],
+                "Placement": body["Placement"],
+                "VirtualPrivateCloud": body["VirtualPrivateCloud"],
+                "SecurityGroupIds": body["SecurityGroupIds"],
+                "Tags": body["TagSpecification"][0]["Tags"],
+            });
+            let id = instance["InstanceId"].clone();
+            items(state, region, "instances").push(instance);
+            json!({ "InstanceIdSet": [id] })
+        }
+        "TerminateInstances" => {
+            for id in body["InstanceIds"].as_array().cloned().unwrap_or_default() {
+                match by_id(state, region, "instances", "InstanceId", &id) {
+                    Some(instance) => instance["InstanceState"] = json!("TERMINATED"),
+                    None => return not_found("instance", &id),
+                }
+            }
+            json!({})
+        }
+        "RunCommand" => {
+            let instance = body["InstanceIds"][0].clone();
+            let running = by_id(state, region, "instances", "InstanceId", &instance)
+                .is_some_and(|instance| instance["InstanceState"] == "RUNNING");
+            if !running {
+                return error(
+                    "InvalidParameterValue.InstanceIsNotRelatedToAgent",
+                    "the instance's automation agent is not online",
+                );
+            }
+            let invocation = json!({
+                "InvocationId": id(state, "inv"),
+                "InstanceId": instance,
+                "TaskStatus": "RUNNING",
+                "TaskResult": { "ExitCode": 0, "Output": "" },
+            });
+            let id = invocation["InvocationId"].clone();
+            items(state, region, "invocations").push(invocation);
+            json!({ "CommandId": "", "InvocationId": id })
         }
         _ => error(
             "InvalidAction",

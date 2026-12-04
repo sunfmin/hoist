@@ -169,6 +169,41 @@ enum Command {
         #[command(subcommand)]
         command: SecretsCommand,
     },
+    /// Runs a release's database migration once, on a one-off instance, before the release reaches the scaling group.
+    ///
+    /// Run it before each release whose binary migrates its store, and before `hoist apply` of that release: the instances of the scaling group never migrate the store at their start, so many of them starting at once do not each run it. The service is an agent-cli tool whose store is Postgres: opening the store runs the migration steps it has not run, its version the one row of `store_version`.
+    ///
+    /// For each region (`--region` for one) it reads the region as `hoist plan` does, then makes one instance outside the scaling group, of the region's type and image, in hoist's subnet and security group, named `<service>-<region>-migrate` and tagged as hoist's; on it, through the cloud's automation agent (TAT), it installs this hoist and release `--version`'s binary ([formats](help:formats), `[binary]`), and runs `hoist secrets run … -- hoist migrate run --store <[migrate].store> -- <binary> <[migrate].args>`. It reads that answer back and terminates the instance, whatever the migration did. It makes the instance with a timer that terminates it two hours on, should hoist be stopped before it does. It answers each region's store before and after:
+    ///
+    /// ```json
+    /// {"migrated": [{"region": "intl", "location": "ap-singapore", "version": "v1.4.0", "before": 3, "after": 5}]}
+    /// ```
+    ///
+    /// ## The rule of a migration
+    ///
+    /// A migration must keep the store readable and writable by the release before it: while a release rolls out, instances of the old binary and the new one run against the same store at once. Add a table, a column with a default, an index; drop or rename only in a release after the one that stopped using it. The old binary refuses a store newer than its steps on open (`store_newer`): an instance of it that starts after the migration does not start, so roll the new release out right after.
+    ///
+    /// ## Refusals
+    ///
+    /// - `missing`, `malformed`, `invalid`, `usage`, `credentials`, `tool`: as `hoist plan`; `invalid` too when the file has no `[migrate]`.
+    /// - `cloud`: the cloud refused a call, or the region has no subnet or security group of hoist's yet (run `hoist apply` first).
+    /// - `unsettled`: the instance did not run, or the migration did not end, in time; the instance is terminated.
+    /// - `locked`, `migration`, `store`: as `hoist migrate run`, from the instance.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+    Migrate {
+        #[command(subcommand)]
+        command: Option<MigrateCommand>,
+        /// The release to migrate to: the tag of the GitHub release whose binary runs the migration.
+        #[arg(long, value_name = "TAG", required = true, verbatim_doc_comment)]
+        version: Option<String>,
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Migrates this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+    },
     /// Shows one topic of this manual, or all of it.
     ///
     /// `hoist help all` shows the whole manual. With no topic it answers what `hoist --help` does.
@@ -222,6 +257,40 @@ enum SecretsCommand {
         env: Vec<String>,
         /// The command to run, and its arguments, after `--`.
         #[arg(last = true, value_name = "COMMAND", verbatim_doc_comment)]
+        command: Vec<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MigrateCommand {
+    /// Runs a command holding the store's migration lock, and answers the store's version before and after: run on the one-off instance by `hoist migrate`, not by the agent.
+    ///
+    /// It connects to the store whose connection string is in the environment variable `--store` and takes a session advisory lock of hoist's own; while another `hoist migrate run` holds it, it runs nothing and refuses `locked`. Holding it, it reads the store's version (the one row of `store_version`, 0 while that table is not made), runs the command after `--` (the release's binary, which migrates the store as it opens it) with the same environment, reads the version again, and lets the lock go:
+    ///
+    /// ```json
+    /// {"before": 3, "after": 5}
+    /// ```
+    ///
+    /// What the command prints is not printed; when it fails, the refusal holds its last lines.
+    ///
+    /// ## Refusals
+    ///
+    /// - `usage`: there is no command after `--`.
+    /// - `locked`: another `hoist migrate run` holds the lock; nothing ran.
+    /// - `migration`: the command did not run, or exited non-zero; the message holds its last lines and the version before it.
+    /// - `store`: `--store` is not set, or the store could not be reached or read.
+    #[command(verbatim_doc_comment)]
+    Run {
+        /// The environment variable that holds the store's connection string (`postgres://…` or `host=… dbname=…`).
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        store: String,
+        /// The command that migrates the store, and its arguments, after `--`.
+        #[arg(
+            last = true,
+            required = true,
+            value_name = "COMMAND",
+            verbatim_doc_comment
+        )]
         command: Vec<String>,
     },
 }
@@ -328,6 +397,23 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             token_url,
             env,
             program: command,
+        },
+        Command::Migrate {
+            command: Some(MigrateCommand::Run { store, command }),
+            ..
+        } => Request::MigrateRun {
+            store,
+            program: command,
+        },
+        Command::Migrate {
+            command: None,
+            version,
+            dir,
+            region,
+        } => Request::Migrate {
+            dir,
+            region,
+            version: version.unwrap_or_default(),
         },
     };
     Printed::Answer(transport(request))

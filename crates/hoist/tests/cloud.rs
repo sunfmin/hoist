@@ -727,3 +727,178 @@ fn secrets_check_needs_the_token_and_reads_nothing_without_it() {
         "{answer}"
     );
 }
+
+/// The account's file with a secret and `[migrate]`, its region `intl`
+/// made by `apply`; the calls logged so far forgotten.
+fn migratable(test: &str) -> Account {
+    let account = Account::new(test);
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"\n\n[migrate]\nstore = \"DATABASE_URL\"\nargs = [\"doctor\", \"--quiet\"]",
+    );
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &[("HOIST_OP_TOKEN", TOKEN)]);
+    assert_eq!(code, 0, "{answer}");
+    account.forget();
+    account
+}
+
+impl Account {
+    /// What the stand-in's TAT task prints, and its exit code.
+    fn tat(&self, output: &str, exit: i64) {
+        let path = self.dir.join("state.json");
+        let mut state: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        state["tat_output"] = json!(output);
+        state["tat_exit"] = json!(exit);
+        std::fs::write(path, state.to_string()).unwrap();
+    }
+
+    /// The state of each instance the stand-in made.
+    fn instances(&self, location: &str) -> Vec<String> {
+        let text = std::fs::read_to_string(self.dir.join("state.json")).unwrap();
+        let state: Value = serde_json::from_str(&text).unwrap();
+        state["regions"][location]["instances"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|instance| instance["InstanceState"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+/// `text`, base64, decoded.
+fn decoded(text: &Value) -> String {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text.as_str().unwrap())
+        .unwrap();
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it() {
+    let account = migratable("migrate");
+    account.tat("installed\n{\"before\": 3, \"after\": 5}\n", 0);
+    let env = [("HOIST_OP_TOKEN", TOKEN)];
+    let args = ["migrate", "--version", "v1.4.0", "--region", "intl"];
+    let (answer, code) = account.run(&args, &env);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        answer,
+        json!({"migrated": [{"region": "intl", "location": "ap-singapore",
+            "version": "v1.4.0", "before": 3, "after": 5}]})
+    );
+    assert!(!answer.to_string().contains(TOKEN));
+    assert_eq!(
+        account.written(),
+        ["RunInstances", "RunCommand", "TerminateInstances"]
+    );
+    assert_eq!(account.instances("ap-singapore"), ["TERMINATED"]);
+
+    let writes = account.writes();
+    let made = &writes[0]["body"];
+    assert_eq!(made["InstanceName"], "shop-intl-migrate");
+    assert_eq!(made["TagSpecification"][0]["Tags"][0]["Value"], "shop/intl");
+    assert_eq!(made["ActionTimer"]["TimerAction"], "TerminateInstances");
+    assert!(
+        made["SecurityGroupIds"][0]
+            .as_str()
+            .unwrap()
+            .starts_with("sg-")
+    );
+    assert!(
+        made["VirtualPrivateCloud"]["SubnetId"]
+            .as_str()
+            .unwrap()
+            .starts_with("subnet-")
+    );
+    let user_data = decoded(&made["UserData"]);
+    assert!(
+        user_data.contains(&format!("# hoist-token: {TOKEN}\n")),
+        "{user_data}"
+    );
+
+    let command = decoded(&writes[1]["body"]["Content"]);
+    assert!(
+        command.contains("https://github.com/owner/shop/releases/download/v1.4.0/shop-x86_64-unknown-linux-gnu.tar.gz"),
+        "{command}"
+    );
+    assert!(
+        command.contains("\"--env=DATABASE_URL=op://shop/postgres/url\" -- /usr/local/bin/hoist migrate run --store DATABASE_URL -- \"$dir/shop\" 'doctor' '--quiet'"),
+        "{command}"
+    );
+    assert!(!command.contains(TOKEN), "{command}");
+}
+
+#[test]
+fn a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated() {
+    let account = migratable("migrate-locked");
+    let locked = r#"{"error": "another", "faults": [{"code": "locked", "message": "another hoist migrate holds the store's migration lock: this one ran nothing", "fix": "wait"}]}"#;
+    account.tat(locked, 14);
+    let args = ["migrate", "--version", "v1.4.0", "--region", "intl"];
+    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("locked"), 14),
+        "{answer}"
+    );
+    assert_eq!(account.instances("ap-singapore"), ["TERMINATED"]);
+
+    // A command that ends without hoist's answer is a tool fault naming what it printed.
+    account.tat("curl: (22) The requested URL returned error: 404\n", 22);
+    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("tool"), 11),
+        "{answer}"
+    );
+    assert!(
+        answer["error"].as_str().unwrap().contains("404"),
+        "{answer}"
+    );
+    assert_eq!(
+        account.instances("ap-singapore"),
+        ["TERMINATED", "TERMINATED"]
+    );
+}
+
+#[test]
+fn migrate_before_apply_or_without_migrate_makes_nothing() {
+    let account = Account::new("migrate-early");
+    let args = ["migrate", "--version", "v1.4.0", "--region", "intl"];
+    let (answer, code) = account.run(&args, &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("invalid"), 5),
+        "{answer}"
+    );
+    assert!(
+        answer["error"].as_str().unwrap().contains("[migrate]"),
+        "{answer}"
+    );
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"\n\n[migrate]\nstore = \"DATABASE_URL\"\nargs = [\"doctor\"]",
+    );
+    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("cloud"), 10),
+        "{answer}"
+    );
+    assert!(
+        answer["faults"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("hoist apply"),
+        "{answer}"
+    );
+    assert!(account.writes().is_empty(), "{:?}", account.writes());
+    let (answer, code) = account.run(&["migrate", "--version", "v1;rm", "--region", "intl"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("usage"), 2),
+        "{answer}"
+    );
+}
