@@ -1,0 +1,107 @@
+# hoist.toml: what this service is to look like in production, one file in
+# the service's repository. `hoist plan` answers how the cloud differs from
+# it, `hoist apply` makes the cloud so, and running either again changes
+# nothing more. `hoist help formats` is the manual of every key.
+
+# The format's version: hoist refuses one it does not know.
+version = 1
+
+[service]
+# The service's name: lowercase letters, digits and `-`, a letter first, at
+# most 40 characters. Every resource hoist makes is named from it.
+name = "{service}"
+
+[binary]
+# Where each release's binary comes from. `github-release`: the asset
+# `asset` of the release of `repo`, the release named by `hoist apply`.
+source = "github-release"
+repo = "owner/{service}"
+asset = "{service}-x86_64-unknown-linux-gnu.tar.gz"
+# The port the binary listens on, on each instance.
+port = 8080
+
+[secrets]
+# Where the binary's environment comes from. `optokens`: the Profile
+# `profile`, read by hoist at `apply` and handed to each instance.
+source = "optokens"
+profile = "{service}"
+
+# One table per region the service runs in, each a whole copy of it: its own
+# instances, load balancer, Postgres and bucket.
+[[region]]
+# hoist's name for the region, as `plan` and `apply` name it: lowercase
+# letters, digits and `-`, unique in this file.
+name = "intl"
+# The cloud: `tencentcloud-intl` (the international site) or
+# `tencentcloud-cn` (the mainland China site).
+cloud = "tencentcloud-intl"
+# The cloud's region, and the availability zones instances spread over.
+location = "ap-singapore"
+zones = ["ap-singapore-1", "ap-singapore-2"]
+
+[region.instance]
+# The virtual machine's type and its operating system image, as the cloud
+# names them.
+type = "S5.MEDIUM4"
+image = "img-ubuntu-22.04"
+
+[region.scaling]
+# The scaling group's instance count: min <= desired <= max, max at least 1.
+min = 2
+desired = 2
+max = 6
+
+[region.load_balancer]
+# The port the load balancer listens on, and the path it asks each instance;
+# an instance that does not answer 200 there takes no traffic.
+port = 443
+health_check = "/readyz"
+
+[region.postgres]
+# The managed Postgres: its major version, its size as the cloud names it,
+# and its storage in GB, at least 10.
+version = "16"
+spec = "2C4G"
+storage_gb = 50
+
+[region.bucket]
+# The object storage bucket, by its name in the cloud.
+name = "{service}-intl"
+
+# The security group: one table per port opened to the instances, each from
+# an IPv4 CIDR. The load balancer's port to the binary's is opened without a
+# rule.
+[[region.ingress]]
+port = 22
+from = "10.0.0.0/8"
+
+[[region]]
+name = "cn"
+cloud = "tencentcloud-cn"
+location = "ap-shanghai"
+zones = ["ap-shanghai-2", "ap-shanghai-4"]
+
+[region.instance]
+type = "S5.MEDIUM4"
+image = "img-ubuntu-22.04"
+
+[region.scaling]
+min = 2
+desired = 2
+max = 6
+
+[region.load_balancer]
+port = 443
+health_check = "/readyz"
+
+[region.postgres]
+version = "16"
+spec = "2C4G"
+storage_gb = 50
+
+[region.bucket]
+name = "{service}-cn"
+
+[[region.ingress]]
+port = 22
+from = "10.0.0.0/8"

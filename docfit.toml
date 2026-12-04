@@ -1,5 +1,10 @@
 # This repo's documents, each under its kind (`docfit check --help`).
+# Help an agent reads from the binary: code, not documents.
+ignore = ["crates/*/src/**"]
+
 [documents]
+"GLOSSARY.md" = "glossary"
+"docs/adr/*.md" = "adr"
 "CLAUDE.md" = "agent"
 "README.md" = "readme"
 "skills/hoist/SKILL.md" = "skill"

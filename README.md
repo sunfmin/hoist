@@ -1,6 +1,6 @@
 # hoist
 
-`hoist` is a command-line tool whose first reader is an AI agent. Say here, in a sentence or two, what it does and for whom.
+`hoist` puts a stateless service binary into production: on a cloud's virtual machines in a scaling group, behind a load balancer, with a managed Postgres and an object storage bucket, in each region the service's hoist.toml declares. Its first reader is an AI agent. Why it is declarative, and what it does not do, is [ADR 0001](docs/adr/0001-declarative-deploys.md); its words are the [glossary](GLOSSARY.md).
 
 ## Install
 
