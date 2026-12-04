@@ -69,6 +69,11 @@ impl Account {
             .env("FAKE_CURL_LOG", self.dir.join("curl.log"))
             .env("FAKE_OPTOKENS_LOG", self.dir.join("optokens.log"))
             .env("HOIST_POLL_MS", "1");
+        // A coverage run (slimfit's) names where the binary writes what it
+        // ran; without it the binary's coverage is lost to the test.
+        if let Some(profile) = std::env::var_os("LLVM_PROFILE_FILE") {
+            command.env("LLVM_PROFILE_FILE", profile);
+        }
         for (key, value) in env {
             command.env(key, value);
         }
@@ -860,6 +865,28 @@ fn a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated(
     assert_eq!(
         account.instances("ap-singapore"),
         ["TERMINATED", "TERMINATED"]
+    );
+
+    // A migration that ran, its instance not terminated, is no success:
+    // the instance left running is named.
+    account.tat("{\"before\": 3, \"after\": 5}\n", 0);
+    let env = [("HOIST_OP_TOKEN", TOKEN), ("FAKE_CURL_FAULT", "terminate")];
+    let (answer, code) = account.run(&args, &env);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("cloud"), 10),
+        "{answer}"
+    );
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("is not terminated"),
+        "{answer}"
+    );
+    assert_eq!(
+        account.instances("ap-singapore"),
+        ["TERMINATED", "TERMINATED", "RUNNING"]
     );
 }
 

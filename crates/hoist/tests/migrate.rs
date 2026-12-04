@@ -119,6 +119,16 @@ fn a_store_not_yet_made_is_at_version_0_and_a_failed_command_is_refused() {
     let message = answer["error"].as_str().unwrap();
     assert!(message.contains("store_newer"), "{message}");
     assert!(message.contains("at version 0"), "{message}");
+
+    // A version table hoist cannot read is the store's fault, not version 0:
+    // the command never runs.
+    let mut client = Client::connect(&cluster.url(), NoTls).unwrap();
+    client
+        .batch_execute("CREATE TABLE store_version (release TEXT)")
+        .unwrap();
+    let (unread, code) = self::answer(migrate(&cluster, "echo ran; exit 3").output().unwrap());
+    assert_eq!(unread["faults"][0]["code"], "store", "{unread}");
+    assert_eq!(code, 16, "{unread}");
 }
 
 #[test]

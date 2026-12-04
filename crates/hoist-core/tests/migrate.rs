@@ -1,8 +1,10 @@
 //! `hoist migrate`'s decisions, at their seam: `[migrate]`'s rules, the
-//! cloud's time, and what the one-off instance's command answered.
+//! cloud's time, the one-off instance's place and body, and what its
+//! command answered.
 
 use hoist_core::{
     Answer, Refusal,
+    cloud::{self, Api, Body, SecurityGroup, Seen, Subnet, Tag, Vpc},
     config::{self},
     migrate::{self, Versions},
 };
@@ -87,4 +89,96 @@ fn what_the_command_answered_is_its_versions_its_faults_or_a_tool_fault() {
     let refused = Answer::refused(vec![migrate::locked()]);
     let faults = migrate::answered(Some(refused), "", "ended FAILED, exit 14").unwrap_err();
     assert_eq!(faults[0].code, Refusal::Locked);
+}
+
+/// A subnet `id` of VPC `vpc` in `zone`.
+fn subnet(id: &str, vpc: &str, zone: &str) -> Subnet {
+    Subnet {
+        subnet_id: String::from(id),
+        vpc_id: String::from(vpc),
+        zone: String::from(zone),
+        cidr_block: String::new(),
+        tag_set: None,
+    }
+}
+
+/// What `apply` made of `shop`'s region `intl`: its VPC and security group,
+/// and `subnets`.
+fn applied(subnets: Vec<Subnet>) -> Seen {
+    let tags = Some(vec![Tag {
+        key: String::from(cloud::TAG_KEY),
+        value: cloud::tag_value("shop", "intl"),
+    }]);
+    Seen {
+        vpcs: vec![Vpc {
+            vpc_id: String::from("vpc-shop"),
+            vpc_name: String::from("shop-intl"),
+            cidr_block: String::new(),
+            tag_set: tags.clone(),
+        }],
+        groups: vec![SecurityGroup {
+            security_group_id: String::from("sg-shop"),
+            security_group_name: String::from("shop-intl"),
+            tag_set: tags,
+        }],
+        subnets,
+        ..Seen::default()
+    }
+}
+
+#[test]
+fn the_one_off_instance_is_placed_in_a_subnet_of_hoist_s_vpc_in_a_zone_of_the_region() {
+    let config = config::parse(&config::template("shop")).unwrap();
+    let region = &config.regions[0];
+    let zone = region.zones[0].as_str();
+    let seen = applied(vec![
+        subnet("subnet-other-vpc", "vpc-other", zone),
+        subnet("subnet-other-zone", "vpc-shop", "ap-elsewhere-1"),
+        subnet("subnet-shop", "vpc-shop", zone),
+    ]);
+    let place = migrate::place("shop", region, &seen).unwrap();
+    assert_eq!(
+        place,
+        migrate::Place {
+            vpc: "vpc-shop",
+            subnet: "subnet-shop",
+            zone,
+            group: "sg-shop",
+        }
+    );
+
+    let body = migrate::run_instances(&migrate::OneOff {
+        service: "shop",
+        region,
+        place: &place,
+        user_data: "",
+        terminate_at: "2026-12-05 00:00:00",
+    });
+    let Body::Object(fields) = body else {
+        panic!("{body:?}")
+    };
+    assert_eq!(fields["InstanceName"], Body::text("shop-intl-migrate"));
+
+    let none = applied(vec![subnet(
+        "subnet-other-zone",
+        "vpc-shop",
+        "ap-elsewhere-1",
+    )]);
+    assert_eq!(
+        migrate::place("shop", region, &none).unwrap_err().code,
+        Refusal::Cloud
+    );
+}
+
+#[test]
+fn each_api_is_called_at_its_service_s_version() {
+    for (api, version) in [
+        (Api::RunCommand, "2020-10-28"),
+        (Api::DescribeInvocationTasks, "2020-10-28"),
+        (Api::DescribeAutomationAgentStatus, "2020-10-28"),
+        (Api::RunInstances, "2017-03-12"),
+        (Api::GetUserAppId, "2019-01-16"),
+    ] {
+        assert_eq!(api.version(), version, "{api:?}");
+    }
 }
