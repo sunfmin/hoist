@@ -7,6 +7,18 @@ sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`.
 tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
 
+[[promise]]
+name = "keeps-no-state"
+says = "hoist keeps no state of its own: what is wanted is read from the file, what is there from the cloud, on every run."
+source = "docs/adr/0001-declarative-deploys.md:12"
+check = ["test hoist_keeps_no_state_of_its_own"]
+
+[[promise]]
+name = "unknown-field-refused"
+says = "a field the file holds that hoist does not know is refused, so a typo is never ignored."
+source = "docs/adr/0001-declarative-deploys.md:21"
+check = ["test an_unknown_key_is_malformed_naming_it"]
+
 # The stand-in of curl hoist reaches Tencent Cloud through
 # (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):
 # each case is a call hoist makes, as it makes it (tests/contract/tc-shape

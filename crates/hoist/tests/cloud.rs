@@ -296,6 +296,37 @@ fn apply_makes_the_region_and_applied_again_writes_nothing() {
     assert_eq!(actions(&answer["plan"][0]), all("ok"));
 }
 
+/// ADR 0001: what is there is read from the cloud on every run, so an
+/// account emptied behind hoist's back is planned from nothing again, and
+/// hoist leaves nothing of its own beside the file.
+#[test]
+fn hoist_keeps_no_state_of_its_own() {
+    let account = Account::new("no-state");
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    let mut left: Vec<_> = std::fs::read_dir(&account.dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    // The file, the stand-ins and what they keep: nothing of hoist's.
+    assert_eq!(
+        left,
+        [
+            "bin",
+            "curl.log",
+            "hoist.toml",
+            "optokens.log",
+            "state.json"
+        ]
+    );
+
+    std::fs::remove_file(account.dir.join("state.json")).unwrap();
+    let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(actions(&answer["plan"][0]), all("create"));
+}
+
 #[test]
 fn apply_dry_run_answers_the_plan_and_writes_nothing() {
     let account = Account::new("apply-dry-run");

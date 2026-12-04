@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "hoist keeps no state of its own: what is wanted is read from the file, what is there from the cloud, on every run.",
+  "source": "docs/adr/0001-declarative-deploys.md:12"
+}
