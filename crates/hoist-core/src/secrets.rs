@@ -1,0 +1,250 @@
+//! The service's secrets: what its process gets in its environment, each
+//! a reference to a field in 1Password (`op://<vault>/<item>/<field>`),
+//! read at each instance's start through a service account that reads one
+//! vault (docs/adr/0003). Here are the references, the startup script
+//! hoist writes into each instance's user data, and where that script
+//! keeps the service account's token. No value of a secret passes through
+//! this module: only names and references.
+
+use std::collections::BTreeMap;
+
+use crate::{BINARY, Fault, Refusal};
+
+/// The environment variable `plan`, `apply` and `secrets check` read the
+/// service account's token from: the account that reads the one vault the
+/// references name. Not optokens' own `OP_SERVICE_ACCOUNT_TOKEN`, which
+/// reads the vault optokens keeps the Profile in.
+pub const TOKEN: &str = "HOIST_OP_TOKEN";
+
+/// What starts the line of the startup script that holds the token.
+pub const TOKEN_LINE: &str = "# hoist-token: ";
+
+/// Where hoist is installed on each instance.
+pub const INSTALLED: &str = "/usr/local/bin/hoist";
+
+/// The tap whose releases carry hoist's Linux archives
+/// (packaging/release.sh).
+const TAP: &str = "https://github.com/sunfmin/homebrew-tap/releases/download";
+
+/// A reference to one field in 1Password: `op://<vault>/<item>/<field>`,
+/// or `op://<vault>/<item>/<section>/<field>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reference {
+    pub vault: String,
+    pub item: String,
+    pub section: Option<String>,
+    pub field: String,
+}
+
+/// What starts every reference.
+const SCHEME: &str = "op://";
+
+impl Reference {
+    /// `text` as a reference: none when it is not `op://` and three or
+    /// four parts, each not empty, or holds a character the startup
+    /// script cannot carry (`"`, `\`, `%`, `$`, a control character).
+    pub fn parse(text: &str) -> Option<Reference> {
+        let path = text.strip_prefix(SCHEME)?;
+        for c in path.chars() {
+            if matches!(c, '"' | '\\' | '%' | '$') || c.is_control() {
+                return None;
+            }
+        }
+        let parts: Vec<&str> = path.split('/').collect();
+        if parts.iter().any(|part| part.is_empty()) {
+            return None;
+        }
+        match parts.as_slice() {
+            [vault, item, field] => Some(Reference {
+                vault: String::from(*vault),
+                item: String::from(*item),
+                section: None,
+                field: String::from(*field),
+            }),
+            [vault, item, section, field] => Some(Reference {
+                vault: String::from(*vault),
+                item: String::from(*item),
+                section: Some(String::from(*section)),
+                field: String::from(*field),
+            }),
+            _ => None,
+        }
+    }
+}
+
+/// Whether `name` is an environment variable's name hoist takes:
+/// uppercase letters, digits and `_`, not a digit first.
+pub fn is_variable(name: &str) -> bool {
+    let Some(first) = name.bytes().next() else {
+        return false;
+    };
+    if first.is_ascii_digit() {
+        return false;
+    }
+    name.bytes()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+}
+
+/// Checks `env`, `[secrets.env]`: each name a variable, each value a
+/// reference, all in one vault; each fault pushed.
+pub fn check(env: &BTreeMap<String, String>, faults: &mut Vec<Fault>) {
+    let mut vault: Option<String> = None;
+    for (name, text) in env {
+        if !is_variable(name) {
+            faults.push(invalid(
+                format!("secrets.env: \"{name}\" is not an environment variable's name"),
+                String::from("name it with uppercase letters, digits and `_`, not a digit first"),
+            ));
+        }
+        let Some(reference) = Reference::parse(text) else {
+            faults.push(invalid(
+                format!("secrets.env.{name}: \"{text}\" is not a 1Password reference"),
+                String::from(
+                    "write it as `op://<vault>/<item>/<field>` or `op://<vault>/<item>/<section>/<field>`, without `\"`, `\\`, `%` or `$`",
+                ),
+            ));
+            continue;
+        };
+        match &vault {
+            None => vault = Some(reference.vault),
+            Some(first) if *first != reference.vault => {
+                faults.push(invalid(
+                    format!(
+                        "secrets.env.{name}: vault \"{}\" is not \"{first}\", the vault of the others",
+                        reference.vault
+                    ),
+                    String::from(
+                        "keep every secret of the service in one vault: its service account reads that vault alone",
+                    ),
+                ));
+            }
+            Some(_) => {}
+        }
+    }
+}
+
+fn invalid(message: String, fix: String) -> Fault {
+    Fault {
+        code: Refusal::Invalid,
+        message,
+        fix,
+    }
+}
+
+/// The one vault `env`'s references name: none when there are none (or
+/// the first does not read, which `check` refuses).
+pub fn vault(env: &BTreeMap<String, String>) -> Option<String> {
+    let text = env.values().next()?;
+    Reference::parse(text).map(|reference| reference.vault)
+}
+
+/// `NAME=<reference>`, as `hoist secrets run --env` takes it: the name and
+/// the reference, none when it is not so.
+pub fn binding(text: &str) -> Option<(String, Reference)> {
+    let (name, reference) = text.split_once('=')?;
+    if !is_variable(name) {
+        return None;
+    }
+    Some((String::from(name), Reference::parse(reference)?))
+}
+
+/// What the startup script of a service is made from.
+pub struct Boot<'a> {
+    /// The service's name: its systemd unit, and its directory in `/opt`.
+    pub service: &'a str,
+    /// The hoist release the script installs, the one that wrote it.
+    pub version: &'a str,
+    /// `[secrets.env]`.
+    pub env: &'a BTreeMap<String, String>,
+    /// The service account's token, when `env` names any secret.
+    pub token: Option<&'a str>,
+    /// Where the instance reads its own user data, this script.
+    pub user_data_url: &'a str,
+}
+
+/// Where the service's binary is on each instance.
+pub fn binary_path(service: &str) -> String {
+    format!("/opt/{service}/{service}")
+}
+
+/// The startup script, the instance's user data: run at each boot, it
+/// installs hoist `version` when another is there, and writes and starts
+/// the service's systemd unit, whose process `hoist secrets run` starts
+/// with each secret in its environment, read from 1Password then. Neither
+/// the script nor the unit holds a secret's value; the token is a comment
+/// of the script, which `hoist secrets run` reads back from the instance's
+/// metadata, never from a file.
+pub fn script(boot: &Boot) -> String {
+    let service = boot.service;
+    let version = boot.version;
+    let mut run = format!("{INSTALLED} secrets run");
+    if !boot.env.is_empty() {
+        run.push_str(&format!(" --token-url {}", boot.user_data_url));
+    }
+    for (name, reference) in boot.env {
+        run.push_str(&format!(" \"--env={name}={reference}\""));
+    }
+    run.push_str(&format!(" -- {}", binary_path(service)));
+    let token = match boot.token {
+        Some(token) => format!("{TOKEN_LINE}{token}\n"),
+        None => String::new(),
+    };
+    format!(
+        r#"#!/bin/sh
+# The startup script `{BINARY} apply` writes for {service}: at each boot it
+# installs {BINARY} {version} and starts {service} through `{BINARY} secrets run`,
+# which reads its secrets from 1Password and gives them to its process alone.
+{token}set -eu
+if [ "$({INSTALLED} --version 2>/dev/null)" != "{BINARY} {version}" ]; then
+    case "$(uname -m)" in
+    aarch64 | arm64) platform=linux-arm64 ;;
+    *) platform=linux-x86_64 ;;
+    esac
+    curl -fsSL --retry 5 "{TAP}/{BINARY}-v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
+fi
+cat >/etc/systemd/system/{service}.service <<'UNIT'
+[Unit]
+Description={service}, started by {BINARY}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart={run}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable {service}.service
+systemctl restart {service}.service
+"#
+    )
+}
+
+/// The token a startup script holds: none when it holds none.
+pub fn token_in(script: &str) -> Option<&str> {
+    script
+        .lines()
+        .find_map(|line| line.strip_prefix(TOKEN_LINE))
+        .map(str::trim)
+        .filter(|token| !token.is_empty())
+}
+
+/// Whether `token` may stand in the startup script: printable ASCII, no
+/// space, not empty.
+pub fn is_token(token: &str) -> bool {
+    !token.is_empty() && token.bytes().all(|c| c.is_ascii_graphic())
+}
+
+/// A short fingerprint of `text`, FNV-1a's 64 bits in hex: what `plan`
+/// shows of a startup script, which holds the token.
+pub fn fingerprint(text: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("fnv1a:{hash:016x}")
+}

@@ -586,3 +586,120 @@ fn a_region_not_in_the_file_is_refused_naming_those_that_are() {
         "{answer}"
     );
 }
+
+/// The token the tests give hoist: what no answer may show.
+const TOKEN: &str = "ops_standin-token-never-shown";
+
+/// The startup script `CreateLaunchConfiguration` or
+/// `ModifyLaunchConfigurationAttributes` sent, decoded from base64.
+fn sent_script(write: &Value) -> String {
+    let text = write["body"]["UserData"].as_str().unwrap();
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bits = 0u32;
+    let mut count = 0;
+    let mut bytes = Vec::new();
+    for c in text.bytes().filter(|c| *c != b'=') {
+        let value = alphabet.iter().position(|a| *a == c).unwrap() as u32;
+        bits = (bits << 6) | value;
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            bytes.push((bits >> count) as u8);
+            bits &= (1 << count) - 1;
+        }
+    }
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn apply_puts_the_startup_script_in_the_launch_configuration_and_never_shows_the_token() {
+    let account = Account::new("secrets");
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let env = [("HOIST_OP_TOKEN", TOKEN)];
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &env);
+    assert_eq!(code, 0, "{answer}");
+    assert!(!answer.to_string().contains(TOKEN), "{answer}");
+    let created = account
+        .writes()
+        .into_iter()
+        .find(|w| w["action"] == "CreateLaunchConfiguration")
+        .unwrap();
+    let script = sent_script(&created);
+    assert!(
+        script.contains(&format!("# hoist-token: {TOKEN}\n")),
+        "{script}"
+    );
+    assert!(
+        script.contains("\"--env=DATABASE_URL=op://shop/postgres/url\" -- /opt/shop/shop"),
+        "{script}"
+    );
+
+    // Planned again, it is as the file says; a new token is an update, shown
+    // only as fingerprints.
+    let (answer, _) = account.run(&["plan", "--region", "intl"], &env);
+    assert_eq!(actions(&answer["plan"][0]), all("ok"));
+    let rotated = [("HOIST_OP_TOKEN", "ops_rotated-token-never-shown")];
+    let (answer, _) = account.run(&["plan", "--region", "intl"], &rotated);
+    let configuration = step(&answer["plan"][0], "launch_configuration");
+    assert_eq!(configuration["action"], "update", "{answer}");
+    let change = &configuration["changes"][0];
+    assert_eq!(change["field"], "user_data");
+    assert!(
+        change["now"].as_str().unwrap().starts_with("fnv1a:"),
+        "{change}"
+    );
+    assert!(
+        change["want"].as_str().unwrap().starts_with("fnv1a:"),
+        "{change}"
+    );
+    assert!(!answer.to_string().contains("never-shown"), "{answer}");
+    account.forget();
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &rotated);
+    assert_eq!(code, 0, "{answer}");
+    assert!(!answer.to_string().contains("never-shown"), "{answer}");
+    let modified = &account.writes()[0];
+    assert_eq!(modified["action"], "ModifyLaunchConfigurationAttributes");
+    assert!(sent_script(modified).contains("# hoist-token: ops_rotated-token-never-shown\n"));
+}
+
+#[test]
+fn a_file_that_names_secrets_is_not_planned_without_the_token() {
+    let account = Account::new("secrets-token");
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let (answer, code) = account.run(&["plan"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("credentials"), 9),
+        "{answer}"
+    );
+    assert!(
+        answer["faults"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HOIST_OP_TOKEN")
+    );
+    assert!(account.calls().is_empty());
+}
+
+#[test]
+fn secrets_check_needs_the_token_and_reads_nothing_without_it() {
+    let account = Account::new("secrets-check");
+    let (answer, code) = account.run(&["secrets", "check"], &[]);
+    assert_eq!((answer, code), (json!({ "vault": "", "checked": [] }), 0));
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let (answer, code) = account.run(&["secrets", "check"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("credentials"), 9),
+        "{answer}"
+    );
+}
