@@ -1,0 +1,16 @@
+#!/bin/sh
+# Ready for `truefit contract --real tencentcloud`: optokens gives the key
+# (see real-curl), and its CAM user may read VPCs (one Describe call,
+# answered without an error).
+here=$(cd "$(dirname "$0")" && pwd)
+optokens env "${HOIST_CONTRACT_PROFILE:-tencentcloud}" >/dev/null 2>&1 || exit 1
+printf '%s\n' \
+    'header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"' \
+    'header = "Content-Type: application/json; charset=utf-8"' \
+    'header = "X-TC-Action: DescribeVpcs"' \
+    'header = "X-TC-Timestamp: <timestamp>"' \
+    'header = "X-TC-Version: 2017-03-12"' \
+    'header = "X-TC-Region: ap-singapore"' \
+    'data-binary = "{}"' |
+    "$here/real-curl" --silent --show-error --max-time 30 --config - https://vpc.intl.tencentcloudapi.com/ |
+    jq -e '.Response.Error == null' >/dev/null

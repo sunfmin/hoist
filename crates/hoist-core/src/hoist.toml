@@ -8,7 +8,9 @@ version = 1
 
 [service]
 # The service's name: lowercase letters, digits and `-`, a letter first, at
-# most 40 characters. Every resource hoist makes is named from it.
+# most 40 characters. Every resource hoist makes in a region is named
+# `<service>-<region>`, at most 55 characters, and tagged `hoist` =
+# `<service>/<region>`.
 name = "{service}"
 
 [binary]
@@ -58,8 +60,8 @@ port = 443
 health_check = "/readyz"
 
 [region.postgres]
-# The managed Postgres: its major version, its size as the cloud names it,
-# and its storage in GB, at least 10.
+# The managed Postgres: its major version, its size as `<cores>C<memory in
+# GB>G`, and its storage in GB, at least 10.
 version = "16"
 spec = "2C4G"
 storage_gb = 50

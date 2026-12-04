@@ -2,23 +2,27 @@
 //! world, asks `hoist_core` what to do, and does it; the binary calls it
 //! in-process, and with `serve` a server calls it for a client.
 
+mod curl;
+mod tc3;
+mod tencent;
+
 use std::{
-    fs,
+    env, fs,
     io::{self, Write},
     path::Path,
+    process::{Command, Stdio},
 };
 
 use hoist_core::{
-    Answer, Request, config,
+    Answer, Finding, Request, cloud,
+    config::{self, Config},
     init::{self, Init, Step},
 };
 
 /// Answers `request`: the one function every command runs through.
 pub fn handle(request: Request) -> Answer {
     match request {
-        Request::Doctor => Answer::Doctor {
-            findings: Vec::new(),
-        },
+        Request::Doctor => Answer::Doctor { findings: doctor() },
         Request::Init {
             dir,
             service,
@@ -26,7 +30,122 @@ pub fn handle(request: Request) -> Answer {
             dry_run,
         } => run_init(&dir, &service, remove, dry_run),
         Request::Check { dir } => check(&dir),
+        Request::Plan { dir, region } => plan(&dir, region.as_deref()),
+        Request::Apply {
+            dir,
+            region,
+            dry_run,
+        } => apply(&dir, region.as_deref(), dry_run),
     }
+}
+
+/// What `doctor` finds missing: curl, and the cloud's credentials.
+fn doctor() -> Vec<Finding> {
+    let mut findings = Vec::new();
+    let curl = Command::new(curl::PROGRAM)
+        .arg("--version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+    if !curl.is_ok_and(|status| status.success()) {
+        findings.push(Finding {
+            finding: format!(
+                "`{}` does not run: plan and apply reach the cloud through it",
+                curl::PROGRAM
+            ),
+            fix: String::from("install curl 7.75 or later (its --aws-sigv4), on the PATH"),
+        });
+    }
+    if let Err(fault) = credentials() {
+        findings.push(Finding {
+            finding: fault.message,
+            fix: fault.fix,
+        });
+    }
+    findings
+}
+
+/// The cloud's credentials, from the environment.
+fn credentials() -> Result<tencent::Credentials, hoist_core::Fault> {
+    tencent::credentials(
+        env::var(cloud::SECRET_ID).ok(),
+        env::var(cloud::SECRET_KEY).ok(),
+    )
+}
+
+/// `hoist plan`: each region read and planned, changing nothing.
+fn plan(dir: &str, only: Option<&str>) -> Answer {
+    let (config, credentials) = match ready(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let regions = tencent::regions(&config, only).unwrap_or_default();
+    let mut plan = Vec::new();
+    let mut faults = Vec::new();
+    for region in regions {
+        match tencent::plan(&config, region, &credentials) {
+            Ok(region) => plan.push(region),
+            Err(fault) => faults.push(fault),
+        }
+    }
+    if !faults.is_empty() {
+        return Answer::refused(faults);
+    }
+    Answer::Planned { plan }
+}
+
+/// `hoist apply`: each region in turn converged, or with `dry_run` planned.
+fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
+    if dry_run {
+        return match plan(dir, only) {
+            Answer::Planned { plan } => Answer::Applied {
+                applied: plan
+                    .into_iter()
+                    .map(|region| hoist_core::RegionApplied {
+                        region: region.region,
+                        location: region.location,
+                        writes: Vec::new(),
+                        steps: region.steps,
+                    })
+                    .collect(),
+            },
+            refused => refused,
+        };
+    }
+    let (config, credentials) = match ready(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let regions = tencent::regions(&config, only).unwrap_or_default();
+    let poll = tencent::poll(env::var(tencent::POLL).ok());
+    let mut applied = Vec::new();
+    for region in regions {
+        match tencent::apply(&config, region, &credentials, poll) {
+            Ok(region) => applied.push(region),
+            Err(fault) => return Answer::refused(vec![fault]),
+        }
+    }
+    Answer::Applied { applied }
+}
+
+/// What `plan` and `apply` need: the file, checked to hold `only` when it
+/// is given, and the credentials; or the answer refusing the command.
+fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
+    let config = load(dir)?;
+    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
+    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok((config, credentials))
+}
+
+/// `hoist.toml` in `dir`, read and checked, or the answer refusing it.
+fn load(dir: &str) -> Result<Config, Answer> {
+    let path = init::path(dir);
+    let text = match read(&path) {
+        Ok(Some(text)) => text,
+        Ok(None) => return Err(Answer::missing(path)),
+        Err(answer) => return Err(answer),
+    };
+    config::parse(&text).map_err(Answer::refused)
 }
 
 /// `hoist init`: decides from the file there, then writes, removes or
@@ -59,13 +178,7 @@ fn run_init(dir: &str, service: &str, remove: bool, dry_run: bool) -> Answer {
 
 /// `hoist check`: reads the file and answers its service and regions.
 fn check(dir: &str) -> Answer {
-    let path = init::path(dir);
-    let text = match read(&path) {
-        Ok(Some(text)) => text,
-        Ok(None) => return Answer::missing(path),
-        Err(answer) => return answer,
-    };
-    match config::parse(&text) {
+    match load(dir) {
         Ok(config) => Answer::Checked {
             service: config.service,
             regions: config
@@ -74,7 +187,7 @@ fn check(dir: &str) -> Answer {
                 .map(|region| region.name)
                 .collect(),
         },
-        Err(faults) => Answer::refused(faults),
+        Err(answer) => answer,
     }
 }
 

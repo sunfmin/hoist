@@ -9,6 +9,7 @@ extern crate flux_core;
 
 use serde::{Deserialize, Serialize};
 
+pub mod cloud;
 pub mod config;
 pub mod init;
 
@@ -42,6 +43,16 @@ pub enum Request {
     },
     /// `hoist check`: reads `hoist.toml` in `dir`.
     Check { dir: String },
+    /// `hoist plan`: how the cloud differs from `hoist.toml` in `dir`, in
+    /// `region` or every region.
+    Plan { dir: String, region: Option<String> },
+    /// `hoist apply`: makes the cloud match `hoist.toml` in `dir`, in
+    /// `region` or every region, or with `dry_run` answers what it would do.
+    Apply {
+        dir: String,
+        region: Option<String>,
+        dry_run: bool,
+    },
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -62,8 +73,38 @@ pub enum Answer {
         service: String,
         regions: Vec<String>,
     },
+    /// `plan`'s answer: each region's steps.
+    Planned { plan: Vec<RegionPlan> },
+    /// `apply`'s answer: each region's writes, and its steps after them.
+    Applied { applied: Vec<RegionApplied> },
     /// A refused command: what went wrong, every fault at once.
     Refused { error: String, faults: Vec<Fault> },
+}
+
+/// One region's plan: its steps, in the order `apply` takes them.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionPlan {
+    pub region: String,
+    pub location: String,
+    pub steps: Vec<cloud::Step>,
+}
+
+/// What `apply` did in one region: each write it made, in order, and the
+/// region's steps once it was done.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegionApplied {
+    pub region: String,
+    pub location: String,
+    pub writes: Vec<Write>,
+    pub steps: Vec<cloud::Step>,
+}
+
+/// One write `apply` made: the call, and the resource it was for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Write {
+    pub call: String,
+    pub resource: cloud::Kind,
+    pub name: String,
 }
 
 /// What `doctor` found, and the line that fixes it.
@@ -99,6 +140,14 @@ pub enum Refusal {
     Edited,
     /// A file could not be read or written: the message says which and why.
     Io,
+    /// `plan` or `apply` found no cloud credentials in its environment: the fix names the variables.
+    Credentials,
+    /// The cloud refused a call: the message names the region, the action and the cloud's own code and message.
+    Cloud,
+    /// A program hoist runs (`curl`, `optokens`) is missing, failed, or answered what hoist cannot read.
+    Tool,
+    /// `apply` made its writes but the cloud did not settle within its rounds: run it again.
+    Unsettled,
 }
 
 impl Refusal {
@@ -112,6 +161,10 @@ impl Refusal {
             Refusal::Exists => ExitCode::new(6),
             Refusal::Edited => ExitCode::new(7),
             Refusal::Io => ExitCode::new(8),
+            Refusal::Credentials => ExitCode::new(9),
+            Refusal::Cloud => ExitCode::new(10),
+            Refusal::Tool => ExitCode::new(11),
+            Refusal::Unsettled => ExitCode::new(12),
         }
     }
 }
