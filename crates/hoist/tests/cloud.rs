@@ -211,6 +211,17 @@ fn plan_of_an_empty_account_creates_every_resource_and_writes_nothing() {
     );
     assert_eq!(region["steps"][4]["name"], "ingress tcp 22 from 10.0.0.0/8");
     assert!(account.writes().is_empty(), "{:?}", account.writes());
+    // VPC's API takes a Describe's limit as a string, the others as a number.
+    let calls = account.calls();
+    let limit = |action: &str| {
+        let call = calls
+            .iter()
+            .find(|call| call["action"] == action)
+            .unwrap_or_else(|| panic!("a {action} call"));
+        call["body"]["Limit"].clone()
+    };
+    assert_eq!(limit("DescribeVpcs"), json!("100"));
+    assert_eq!(limit("DescribeLoadBalancers"), json!(100));
     let hosts: Vec<_> = account
         .calls()
         .iter()
@@ -585,4 +596,44 @@ fn a_region_not_in_the_file_is_refused_naming_those_that_are() {
             .contains("intl, cn"),
         "{answer}"
     );
+}
+
+#[test]
+fn a_listener_on_another_port_or_protocol_is_deleted_and_hoist_s_made() {
+    for (field, value) in [("Port", json!(444)), ("Protocol", json!("UDP"))] {
+        let account = Account::new(&format!("listener-{field}"));
+        account.run(&["apply", "--region", "intl"], &[]);
+        let path = account.dir.join("state.json");
+        let mut state: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        state["regions"]["ap-singapore"]["listeners"][0][field] = value.clone();
+        std::fs::write(&path, state.to_string()).unwrap();
+        let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
+        assert_eq!(code, 0, "{answer}");
+        let listeners: Vec<_> = actions(&answer["plan"][0])
+            .into_iter()
+            .filter(|action| action.starts_with("listener"))
+            .collect();
+        assert_eq!(
+            listeners,
+            ["listener delete", "listener create"],
+            "{field} {value}: {answer}"
+        );
+    }
+}
+
+#[test]
+fn a_bucket_of_hoist_s_name_without_its_tag_is_foreign() {
+    for (case, tags) in [
+        ("untagged", json!({})),
+        ("cn", json!({ "hoist": "shop/cn" })),
+    ] {
+        let account = Account::new(&format!("bucket-{case}"));
+        let state = json!({ "buckets": { format!("shop-intl-{APP_ID}"): { "tags": tags } } });
+        std::fs::write(account.dir.join("state.json"), state.to_string()).unwrap();
+        let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
+        assert_eq!(code, 0, "{answer}");
+        let bucket = step(&answer["plan"][0], "bucket");
+        assert_eq!(bucket["action"], "foreign", "{tags}: {bucket}");
+    }
 }
