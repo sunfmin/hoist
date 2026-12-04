@@ -61,8 +61,6 @@ fn locked(store: &str, command: &str, args: &[String]) -> Result<Versions, Fault
         ));
     }
     let after = version(&mut client)?;
-    // The session's end lets the lock go too; this lets it go first.
-    let _ = client.execute("SELECT pg_advisory_unlock($1)", &[&migrate::LOCK]);
     Ok(Versions { before, after })
 }
 

@@ -153,7 +153,7 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
     if !migrate::is_version(version) {
         return Answer::refused(vec![migrate::bad_version(version)]);
     }
-    let (config, credentials, _) = match ready(dir, only) {
+    let (config, credentials) = match reachable(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
@@ -191,14 +191,21 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
     Answer::Migrated { migrated }
 }
 
+/// The file, checked to hold `only` when it is given, and the cloud's
+/// credentials; or the answer refusing the command.
+fn reachable(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
+    let config = load(dir)?;
+    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
+    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok((config, credentials))
+}
+
 /// What `plan` and `apply` need: the file, checked to hold `only` when it
 /// is given, the credentials, and the launch configuration's user data
 /// (which needs the service account's token when the file names secrets);
 /// or the answer refusing the command.
 fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials, String), Answer> {
-    let config = load(dir)?;
-    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
-    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    let (config, credentials) = reachable(dir, only)?;
     let user_data = secrets::user_data(&config).map_err(|fault| Answer::refused(vec![fault]))?;
     Ok((config, credentials, user_data))
 }

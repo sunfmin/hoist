@@ -2,9 +2,9 @@
 //! cloud's time, and what the one-off instance's command answered.
 
 use hoist_core::{
-    Refusal,
+    Answer, Refusal,
     config::{self},
-    migrate::{self, Last, Versions},
+    migrate::{self, Versions},
 };
 
 /// The template for `shop`, a secret in `[secrets.env]` and `migrate`
@@ -65,7 +65,11 @@ fn what_the_command_answered_is_its_versions_its_faults_or_a_tool_fault() {
         after: 5,
     };
     assert_eq!(
-        migrate::answered(Some(Last::Versions(versions)), "", "ended SUCCESS, exit 0"),
+        migrate::answered(
+            Some(Answer::Versions(versions)),
+            "",
+            "ended SUCCESS, exit 0"
+        ),
         Ok(versions)
     );
     let faults = migrate::answered(None, "a\nb: 404\n", "ended FAILED, exit 22").unwrap_err();
@@ -80,9 +84,7 @@ fn what_the_command_answered_is_its_versions_its_faults_or_a_tool_fault() {
         "{}",
         faults[0].message
     );
-    let refused = Last::Refused {
-        faults: vec![migrate::locked()],
-    };
+    let refused = Answer::refused(vec![migrate::locked()]);
     let faults = migrate::answered(Some(refused), "", "ended FAILED, exit 14").unwrap_err();
     assert_eq!(faults[0].code, Refusal::Locked);
 }

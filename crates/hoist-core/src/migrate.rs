@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::cloud::{self, Body, Seen};
 use crate::config::{self, Binary, Migrate, Region};
-use crate::{BINARY, Fault, Refusal, secrets};
+use crate::{Answer, BINARY, Fault, Refusal, secrets};
 
 /// The key of the session advisory lock `hoist migrate run` holds while the
 /// migration runs: its own, not the key each of the runtime's migration
@@ -315,23 +315,13 @@ exec {line}
     )
 }
 
-/// The last line the migration's command printed, as hoist answers it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(untagged)]
-pub enum Last {
-    /// `hoist migrate run`'s answer.
-    Versions(Versions),
-    /// A refusal of `hoist migrate run` or `hoist secrets run`.
-    Refused { faults: Vec<Fault> },
-}
-
-/// What the migration's command answered: the versions, or the faults of
-/// its last line passed on; when that is no answer of hoist's (`last` is
-/// none), the fault naming how it `ended` and the last lines it `printed`.
-pub fn answered(last: Option<Last>, printed: &str, ended: &str) -> Result<Versions, Vec<Fault>> {
+/// What the migration's command answered, its last line read as hoist's
+/// `Answer`: the versions, or the faults of a refusal passed on; when it is
+/// neither, the fault naming how it `ended` and the last lines it `printed`.
+pub fn answered(last: Option<Answer>, printed: &str, ended: &str) -> Result<Versions, Vec<Fault>> {
     match last {
-        Some(Last::Versions(versions)) => Ok(versions),
-        Some(Last::Refused { faults }) if !faults.is_empty() => Err(faults),
+        Some(Answer::Versions(versions)) => Ok(versions),
+        Some(Answer::Refused { faults, .. }) if !faults.is_empty() => Err(faults),
         _ => Err(vec![Fault {
             code: Refusal::Tool,
             message: format!(

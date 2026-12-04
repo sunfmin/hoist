@@ -577,32 +577,34 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
             .to_owned())
     };
     let rounds = |what: &str| unsettled(&client.region.name, what);
-    let mut running = false;
-    for _ in 0..ROUNDS {
-        if state(Api::DescribeInstances, "InstanceSet", "InstanceState").map_err(|f| vec![f])?
-            == "RUNNING"
-        {
-            running = true;
-            break;
-        }
-        thread::sleep(poll);
-    }
-    if !running {
-        return Err(vec![rounds("the one-off instance did not run")]);
-    }
-    let mut online = false;
-    for _ in 0..ROUNDS {
-        let api = Api::DescribeAutomationAgentStatus;
-        if state(api, "AutomationAgentSet", "AgentStatus").map_err(|f| vec![f])? == "Online" {
-            online = true;
-            break;
-        }
-        thread::sleep(poll);
-    }
-    if !online {
-        return Err(vec![rounds(
+    let waits = [
+        (
+            Api::DescribeInstances,
+            "InstanceSet",
+            "InstanceState",
+            "RUNNING",
+            "the one-off instance did not run",
+        ),
+        (
+            Api::DescribeAutomationAgentStatus,
+            "AutomationAgentSet",
+            "AgentStatus",
+            "Online",
             "the one-off instance's automation agent was not online",
-        )]);
+        ),
+    ];
+    for (api, set, field, want, what) in waits {
+        let mut reached = false;
+        for _ in 0..ROUNDS {
+            if state(api, set, field).map_err(|f| vec![f])? == want {
+                reached = true;
+                break;
+            }
+            thread::sleep(poll);
+        }
+        if !reached {
+            return Err(vec![rounds(what)]);
+        }
     }
     let body = Body::object(vec![
         ("Content", Body::Text(STANDARD.encode(migration.command))),
