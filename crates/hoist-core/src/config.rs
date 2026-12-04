@@ -2,9 +2,11 @@
 //! production: its template, which `hoist init` writes, and its reader,
 //! which answers the file as a `Config` or every fault in it at once.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
-use crate::{Fault, Refusal};
+use crate::{Fault, Refusal, secrets};
 
 /// The file's name, in the service's repository.
 pub const FILE: &str = "hoist.toml";
@@ -59,8 +61,22 @@ pub enum Binary {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "source", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Secrets {
-    /// An optokens Profile.
-    Optokens { profile: String },
+    /// An optokens Profile, and the service's environment: each variable a
+    /// reference to a field in 1Password, read at each instance's start
+    /// (`crate::secrets`).
+    Optokens {
+        profile: String,
+        #[serde(default)]
+        env: BTreeMap<String, String>,
+    },
+}
+
+impl Secrets {
+    /// `[secrets.env]`: each variable's name, and its reference.
+    pub fn env(&self) -> &BTreeMap<String, String> {
+        let Secrets::Optokens { env, .. } = self;
+        env
+    }
 }
 
 /// The clouds hoist runs a region on.
@@ -247,6 +263,7 @@ pub fn parse(text: &str) -> Result<Config, Vec<Fault>> {
     }
     check_name("service.name", &raw.service.name, &mut faults);
     check_binary(&raw.binary, &mut faults);
+    secrets::check(raw.secrets.env(), &mut faults);
     if raw.region.is_empty() {
         let fix = "add a `[[region]]` table, as `hoist init` writes one";
         faults.push(invalid(String::from("no region"), String::from(fix)));
@@ -279,7 +296,7 @@ fn malformed(message: String) -> Fault {
     }
 }
 
-fn invalid(message: String, fix: String) -> Fault {
+pub(crate) fn invalid(message: String, fix: String) -> Fault {
     Fault {
         code: Refusal::Invalid,
         message,

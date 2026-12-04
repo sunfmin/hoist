@@ -12,19 +12,12 @@ use agent_help::{DryRun, Help};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 
 // Apart from the imports above, so its place does not hang on the name.
-use hoist_core::{Answer, Formats, Refusal, Request};
+use hoist_core::{Answer, Formats, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use hoist_service as service;
 
 #[cfg(not(feature = "local"))]
 compile_error!("no transport: build with the feature `local`");
-
-/// What `--version` says: the release `packaging/release.sh` stamps,
-/// `HOIST_RELEASE`, else Cargo.toml's version.
-const VERSION: &str = match option_env!("HOIST_RELEASE") {
-    Some(release) => release,
-    None => env!("CARGO_PKG_VERSION"),
-};
 
 /// hoist: puts a stateless service binary into production on a cloud's virtual machines, from one declared `hoist.toml`.
 ///
@@ -168,6 +161,14 @@ enum Command {
         #[command(flatten)]
         dry_run: DryRun,
     },
+    /// The service's secrets, read from 1Password: `check` sees each is there, `run` starts the service with them.
+    ///
+    /// `[secrets.env]` of `hoist.toml` names each variable of the service's environment and the field of 1Password it is read from ([formats](help:formats)). `hoist apply` puts a startup script in each instance's user data: at each boot it installs this hoist and starts the service as `hoist secrets run … -- /opt/<service>/<service>`, which reads each field through a service account and gives the values to the service's process alone, never to a file. The script holds the account's token, which hoist takes from `HOIST_OP_TOKEN`; `hoist plan` shows the script only as a fingerprint.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Secrets {
+        #[command(subcommand)]
+        command: SecretsCommand,
+    },
     /// Shows one topic of this manual, or all of it.
     ///
     /// `hoist help all` shows the whole manual. With no topic it answers what `hoist --help` does.
@@ -176,6 +177,52 @@ enum Command {
         /// The topic, or `all`.
         #[arg(verbatim_doc_comment)]
         topic: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum SecretsCommand {
+    /// Sees that each reference of `[secrets.env]` is in 1Password, and prints no value.
+    ///
+    /// Run it after editing `[secrets.env]`, and before `hoist apply`. It reads `hoist.toml` in `--dir`, then each field from the vault its references name, signed in with the service account's token in `HOIST_OP_TOKEN`; run it as `(eval "$(optokens env <profile>)"; hoist secrets check)`. It changes nothing, and answers the vault and each variable found, never a value:
+    ///
+    /// ```json
+    /// {"vault": "shop", "checked": ["APNS_KEY", "DATABASE_URL"]}
+    /// ```
+    ///
+    /// With no `[secrets.env]` it answers `{"vault": "", "checked": []}` and reads nothing.
+    ///
+    /// ## Refusals
+    ///
+    /// - `missing`, `malformed`, `invalid`: as `hoist check`.
+    /// - `secret`: a reference is not in the vault; one fault per one missing, naming its variable and its reference.
+    /// - `credentials`: `HOIST_OP_TOKEN` is not set, or 1Password refused it or its vault.
+    /// - `tool`: 1Password could not be reached.
+    #[command(verbatim_doc_comment)]
+    Check {
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+    },
+    /// Starts a command with each secret in its environment: run by the startup script on each instance, not by the agent.
+    ///
+    /// Each `--env NAME=op://<vault>/<item>/<field>` is read from 1Password, all from one vault, and the command after `--` is run in place of hoist with them in its environment, without the token. The token is read from the startup script at `--token-url` (the instance's user data, from the cloud's metadata), else from `HOIST_OP_TOKEN`; with no `--env` it reads nothing. It prints nothing once the command runs; only when it cannot does it answer a refusal, which names no value.
+    ///
+    /// ## Refusals
+    ///
+    /// - `usage`: an `--env` is not `NAME=<reference>`, the references name two vaults, or there is no command, or it does not run.
+    /// - `secret`, `credentials`, `tool`: as `hoist secrets check`.
+    #[command(verbatim_doc_comment)]
+    Run {
+        /// Where the startup script holding the token is read from: the instance's user data.
+        #[arg(long, value_name = "URL", verbatim_doc_comment)]
+        token_url: Option<String>,
+        /// A variable and its reference, `NAME=op://<vault>/<item>/<field>`; given once per variable.
+        #[arg(long, value_name = "NAME=REFERENCE", verbatim_doc_comment)]
+        env: Vec<String>,
+        /// The command to run, and its arguments, after `--`.
+        #[arg(last = true, value_name = "COMMAND", verbatim_doc_comment)]
+        command: Vec<String>,
     },
 }
 
@@ -266,6 +313,21 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             dir,
             region,
             dry_run: dry_run.dry_run,
+        },
+        Command::Secrets {
+            command: SecretsCommand::Check { dir },
+        } => Request::SecretsCheck { dir },
+        Command::Secrets {
+            command:
+                SecretsCommand::Run {
+                    token_url,
+                    env,
+                    command,
+                },
+        } => Request::SecretsRun {
+            token_url,
+            env,
+            program: command,
         },
     };
     Printed::Answer(transport(request))

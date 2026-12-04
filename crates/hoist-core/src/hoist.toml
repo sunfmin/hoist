@@ -28,6 +28,16 @@ port = 8080
 source = "optokens"
 profile = "{service}"
 
+[secrets.env]
+# The service's environment: each variable a reference to a field in
+# 1Password, `op://<vault>/<item>/<field>` (or
+# `op://<vault>/<item>/<section>/<field>`), all in one vault. Each instance
+# reads them at its start, through a service account that reads that vault
+# alone, and gives them to the service's process, never to a file; `hoist
+# plan`, `apply` and `secrets check` take its token in `HOIST_OP_TOKEN`.
+# `hoist secrets check` sees that each is in the vault.
+# DATABASE_URL = "op://{service}/postgres/url"
+
 # One table per region the service runs in, each a whole copy of it: its own
 # instances, load balancer, Postgres and bucket.
 [[region]]

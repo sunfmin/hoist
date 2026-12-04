@@ -257,3 +257,31 @@ fn no_help_text_holds_an_unfilled_constant() {
     assert!(manual.contains("hoist.toml"));
     assert!(!manual.contains("{const:"), "{manual}");
 }
+
+#[test]
+fn secrets_run_with_no_secret_runs_the_command_in_its_place_without_the_token() {
+    let output = binary(&[
+        "secrets",
+        "run",
+        "--",
+        "/bin/sh",
+        "-c",
+        "echo \"token: ${HOIST_OP_TOKEN:-none}\"; exit 3",
+    ])
+    .env("HOIST_OP_TOKEN", "ops_standin")
+    .output()
+    .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "token: none\n");
+    assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn secrets_run_refuses_an_env_that_is_not_a_binding() {
+    let command = binary(&["secrets", "run", "--env", "db=postgres", "--", "/bin/true"]);
+    let (answer, code) = run(command);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("usage"), 2),
+        "{answer}"
+    );
+}

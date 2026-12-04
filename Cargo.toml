@@ -19,7 +19,12 @@ flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05f
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 # The help, at the agent-cli commit this skeleton was written from.
 agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "5a0774f83e5ac225c2b803baeca2381ddda1c117" }
+# The launch configuration's user data, which the cloud takes in base64.
+base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
+# 1Password through a service account, in-process: the secrets'
+# references read (docs/adr/0003). At the revision optokens and sesame use.
+opcore = { git = "https://github.com/sunfmin/opcore", rev = "fe0f9e8ac8758704847a048f91d7070fded6adcb" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # SHA-256, for the TC3-HMAC-SHA256 signature of each call of Tencent

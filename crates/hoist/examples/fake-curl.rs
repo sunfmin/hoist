@@ -462,6 +462,7 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
                 "InstanceType": types[0],
                 "InstanceTypes": types,
                 "SecurityGroupIds": body["SecurityGroupIds"],
+                "UserData": body["UserData"],
                 "Tags": tags(body, "Tags"),
             });
             let id = config["LaunchConfigurationId"].clone();
@@ -479,7 +480,7 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
             ) else {
                 return not_found("launch configuration", &id);
             };
-            for field in ["ImageId", "InstanceTypes", "SecurityGroupIds"] {
+            for field in ["ImageId", "InstanceTypes", "SecurityGroupIds", "UserData"] {
                 if !body[field].is_null() {
                     config[field] = body[field].clone();
                 }

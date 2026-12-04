@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{self, Binary, Cloud, Region};
-use crate::{Fault, Refusal};
+use crate::{Fault, Refusal, secrets};
 
 /// The key of the tag hoist puts on every resource it makes.
 pub const TAG_KEY: &str = "hoist";
@@ -28,6 +28,10 @@ pub const ADMIN: &str = "hoist";
 /// The environment variables hoist reads the cloud's credentials from.
 pub const SECRET_ID: &str = "TENCENTCLOUD_SECRET_ID";
 pub const SECRET_KEY: &str = "TENCENTCLOUD_SECRET_KEY";
+
+/// Where an instance reads its own user data, the startup script, from the
+/// cloud's metadata: the same on both sites.
+pub const USER_DATA_URL: &str = "http://metadata.tencentyun.com/latest/user-data";
 
 /// The value of the hoist tag on every resource of `region` of `service`.
 pub fn tag_value(service: &str, region: &str) -> String {
@@ -187,6 +191,9 @@ pub struct LaunchConfiguration {
     pub instance_types: Option<Vec<String>>,
     #[serde(default)]
     pub security_group_ids: Option<Vec<String>>,
+    /// The startup script, in base64.
+    #[serde(default)]
+    pub user_data: Option<String>,
     #[serde(default)]
     pub tags: Option<Vec<Tag>>,
 }
@@ -742,6 +749,8 @@ pub fn next(planned: &[Planned], taken: &[(Kind, String)]) -> Next {
 /// What the file wants of one region, with the names and tag derived from it.
 struct Want<'a> {
     service: &'a str,
+    /// The launch configuration's user data, the startup script in base64.
+    user_data: &'a str,
     port: u16,
     region: &'a Region,
     name: String,
@@ -750,10 +759,19 @@ struct Want<'a> {
 
 /// The steps of `region` of `service`, given what the cloud holds of it,
 /// in the order `apply` takes them: each needs only those before it.
-pub fn plan(service: &str, binary: &Binary, region: &Region, seen: &Seen) -> Vec<Planned> {
+/// `user_data` is the startup script (`secrets::script`) in base64, which
+/// `plan` shows only as a fingerprint, since it holds the token.
+pub fn plan(
+    service: &str,
+    binary: &Binary,
+    region: &Region,
+    seen: &Seen,
+    user_data: &str,
+) -> Vec<Planned> {
     let Binary::GithubRelease { port, .. } = binary;
     let want = Want {
         service,
+        user_data,
         port: *port,
         region,
         name: config::resource_name(service, &region.name),
@@ -1155,11 +1173,22 @@ fn plan_configuration<'a>(
             if let Some(group) = group {
                 differs(&mut changes, "security_group", &groups, group);
             }
+            let user_data = config.user_data.as_deref().unwrap_or("");
+            if user_data != want.user_data {
+                let now = if user_data.is_empty() {
+                    String::from("none")
+                } else {
+                    secrets::fingerprint(user_data)
+                };
+                let wanted = secrets::fingerprint(want.user_data);
+                differs(&mut changes, "user_data", &now, &wanted);
+            }
             let mut fields = vec![("LaunchConfigurationId", Body::text(id))];
             for change in &changes {
                 match change.field.as_str() {
                     "image" => fields.push(("ImageId", Body::text(&instance.image))),
                     "type" => fields.push(("InstanceTypes", Body::texts(&[&instance.kind]))),
+                    "user_data" => fields.push(("UserData", Body::text(want.user_data))),
                     _ => fields.push(("SecurityGroupIds", Body::texts(&[&change.want]))),
                 }
             }
@@ -1198,6 +1227,7 @@ fn plan_configuration<'a>(
                     ("ImageId", Body::text(&instance.image)),
                     ("InstanceTypes", Body::texts(&[&instance.kind])),
                     ("SecurityGroupIds", Body::texts(&[group])),
+                    ("UserData", Body::text(want.user_data)),
                     ("InstanceChargeType", Body::text("POSTPAID_BY_HOUR")),
                     ("Tags", tags(&want.tag, Some("launch-configuration"))),
                 ]);
