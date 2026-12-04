@@ -27,7 +27,7 @@ compile_error!("no transport: build with the feature `local`");
 ///
 /// {table:refusal}
 ///
-/// Run `hoist <command> --help` before a command's first run; start with `hoist doctor`, then `hoist init` in the service's repository, `hoist check`, `hoist plan`, and `hoist apply`.
+/// Run `hoist <command> --help` before a command's first run; start with `hoist doctor`, then `hoist init` in the service's repository, `hoist check`, `hoist plan`, and `hoist apply`; then `hoist release <version>` for each release, and `hoist status`.
 #[derive(Parser)]
 #[command(name = "hoist", version = VERSION)]
 #[command(verbatim_doc_comment, disable_help_subcommand = true)]
@@ -131,7 +131,7 @@ enum Command {
     ///
     /// Run it after `hoist plan` shows what it will do; it makes resources that cost money (instances, a CLB, a Postgres). It reads and writes as `hoist plan` reads, region after region (`--region` for one). Each round reads the region again, plans it, and makes the next step's one call, so a run stopped midway is finished by running it again; while a resource is being made (a CLB, a Postgres) it waits, `HOIST_POLL_MS` milliseconds between reads (5000), what needs it. Applied to a cloud that matches the file, it makes no write.
     ///
-    /// It changes only what carries hoist's tag. A `foreign` resource is never changed, a `delete` step never taken, a `manual` one left for a person. A Postgres is made with the administrator `hoist` and a password `apply` makes and keeps, before the Postgres is made, in the optokens Profile `secrets.profile`, Field `POSTGRES_PASSWORD_<REGION>` (`optokens put --now`); no instance yet runs the release.
+    /// It changes only what carries hoist's tag. A `foreign` resource is never changed, a `delete` step never taken, a `manual` one left for a person. A Postgres is made with the administrator `hoist` and a password `apply` makes and keeps, before the Postgres is made, in the optokens Profile `secrets.profile`, Field `POSTGRES_PASSWORD_<REGION>` (`optokens put --now`). No instance runs a release until `hoist release` names one; the startup script `apply` writes starts the release the launch configuration names, so `apply` never changes which release runs.
     ///
     /// It answers each region's writes, in order, and its steps after them, as `hoist plan` answers them:
     ///
@@ -204,6 +204,96 @@ enum Command {
         #[arg(long, value_name = "NAME", verbatim_doc_comment)]
         region: Option<String>,
     },
+    /// Rolls a release onto each region's instances, a batch at a time, and puts the region back on the release before when a batch fails a check.
+    ///
+    /// Run it once a release's binary is on its GitHub release ([formats](help:formats), `[binary]`); it reads and writes as `hoist apply`, region after region (`--region` for one), and needs `apply` to have made the region. A service's `factorium.toml` releases each version it cuts with it:
+    ///
+    /// ```toml
+    /// [cut]
+    /// steps = ["packaging/release.sh cut $FACTORIUM_VERSION", "hoist release $FACTORIUM_VERSION"]
+    /// ```
+    ///
+    /// run where `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` and `HOIST_OP_TOKEN` are in the environment, as `(eval "$(optokens env <profile>)"; hoist release $FACTORIUM_VERSION)`.
+    ///
+    /// In each region, in order:
+    ///
+    /// 1. When the file has `[migrate]`, it runs the release's migration as `hoist migrate` does; a refused migration releases nothing.
+    /// 2. It sets the launch configuration to the release: its startup script fetches that release's asset into `/opt/<service>` at each boot, and its instance tags `hoist-release` and `hoist-previous` name the release and the one before it. The cloud puts them on each instance it starts; `hoist apply` keeps them, and `hoist status` reads them.
+    /// 3. Batch after batch (`--batch`, one by default) it replaces each instance of another release: it scales the group out by the batch, and waits until each new instance is in service and passes the load balancer's check of `health_check` (`/readyz`), at most `--ready-timeout` seconds; an instance takes no traffic before its check passes. Then each old instance is taken out of the load balancer, its service stopped (`systemctl stop`: SIGTERM, and at most 90 seconds to exit before it is killed), and removed from the group, which terminates it.
+    /// 4. After each batch it waits `--bake` seconds and reads the load balancer's 5xx ratio over them from the cloud's monitor (`ClbHttp5xx` of `TotalReq`); over `--max-5xx` percent stops the release. The load balancer counts HTTP answers only on an HTTP or HTTPS listener: on the TCP listener `apply` makes, each batch answers `"check": "unmeasured"`, and only the readiness check can stop it. Fewer than 100 requests answer `"quiet"`, not judged.
+    ///
+    /// A batch that fails a check stops the release: the new instances that never passed are removed, the launch configuration is set back to the release before, and the region rolled back onto it, refused `rolled_back`. Run on a region all of whose instances run the release already, it changes nothing; stopped by a fault midway, it goes on from where it stopped when run again. It answers each region's batches:
+    ///
+    /// ```json
+    /// {"released": [{"region": "intl", "location": "ap-singapore", "version": "v1.4.0", "from": "v1.3.0",
+    ///   "migrated": {"before": 3, "after": 5},
+    ///   "batches": [{"added": ["ins-2c3d4e5f"], "removed": ["ins-1a2b3c4d"], "errors": {"check": "measured", "errors": 0, "requests": 5120}}]}]}
+    /// ```
+    ///
+    /// ## Refusals
+    ///
+    /// - `missing`, `malformed`, `usage`, `credentials`, `tool`: as `hoist apply`; `usage` too when the version is not a tag.
+    /// - `invalid`: as `hoist check`, and when the group has no room for a batch more than `desired`.
+    /// - `cloud`: the cloud refused a call, or `apply` has not made the region; the message says what was written.
+    /// - `locked`, `migration`, `store`, `unsettled`: as `hoist migrate`; nothing was rolled.
+    /// - `rolled_back`: a batch failed a check, named in the message, and the region is back on the release before.
+    /// - `stuck`: a batch failed a check, and the region could not be put back (the first release, or the roll back failed); `hoist status` says what runs.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Release {
+        /// The release to roll out: the tag of the GitHub release whose asset the instances run.
+        #[arg(value_name = "VERSION", verbatim_doc_comment)]
+        version: String,
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Releases onto this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+        #[command(flatten)]
+        rollout: RolloutArgs,
+    },
+    /// Rolls each region back onto the release before the one it runs.
+    ///
+    /// Run it when a release that passed its checks misbehaves. The release before is the one the launch configuration's tag `hoist-previous` names; it is rolled out as `hoist release` rolls one, without a migration, and becomes the current one, the one it replaced the one before. It answers as `hoist release`.
+    ///
+    /// ## Refusals
+    ///
+    /// As `hoist release`, and:
+    ///
+    /// - `no_release`: the region names no release before the current one.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Rollback {
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Rolls back this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+        #[command(flatten)]
+        rollout: RolloutArgs,
+    },
+    /// Answers each region's release, and each instance's release, state and health, changing nothing.
+    ///
+    /// Run it after `hoist release`, and to see what runs. It reads as `hoist plan` reads, and the scaling group's instances, their tags and the load balancer's check of them. Each instance's `state` is the scaling group's (`IN_SERVICE` serves), `healthy` whether the load balancer's check of `health_check` passes on it:
+    ///
+    /// ```json
+    /// {"status": [{"region": "intl", "location": "ap-singapore", "release": "v1.4.0", "previous": "v1.3.0",
+    ///   "instances": [{"id": "ins-2c3d4e5f", "release": "v1.4.0", "state": "IN_SERVICE", "healthy": true}]}]}
+    /// ```
+    ///
+    /// ## Refusals
+    ///
+    /// - `missing`, `malformed`, `invalid`, `usage`, `credentials`, `tool`: as `hoist plan`.
+    /// - `cloud`: the cloud refused a call, or `apply` has not made the region.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Status {
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Reads this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+    },
     /// Shows one topic of this manual, or all of it.
     ///
     /// `hoist help all` shows the whole manual. With no topic it answers what `hoist --help` does.
@@ -213,6 +303,39 @@ enum Command {
         #[arg(verbatim_doc_comment)]
         topic: Option<String>,
     },
+}
+
+/// How a release rolls, and what stops it.
+#[derive(clap::Args)]
+struct RolloutArgs {
+    /// How many instances are replaced at a time: the scaling group needs room for that many more than `desired`, within `max`.
+    #[arg(long, value_name = "N", default_value_t = 1, verbatim_doc_comment)]
+    batch: u32,
+    /// How long, in seconds, each new instance has to pass the load balancer's check before the release stops.
+    #[arg(long, value_name = "SECS", default_value_t = 600, verbatim_doc_comment)]
+    ready_timeout: u64,
+    /// How long, in seconds, it waits after each batch before it reads the 5xx ratio: the cloud's monitor counts a minute at a time, a few minutes late.
+    #[arg(long, value_name = "SECS", default_value_t = 300, verbatim_doc_comment)]
+    bake: u64,
+    /// The most 5xx answers, in percent of the load balancer's requests over a bake window, before the release stops.
+    #[arg(
+        long = "max-5xx",
+        value_name = "PERCENT",
+        default_value_t = 1,
+        verbatim_doc_comment
+    )]
+    max_5xx: u32,
+}
+
+impl RolloutArgs {
+    fn rollout(self) -> hoist_core::release::Rollout {
+        hoist_core::release::Rollout {
+            batch: self.batch,
+            ready_secs: self.ready_timeout,
+            bake_secs: self.bake,
+            max_5xx: self.max_5xx,
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -415,6 +538,27 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             region,
             version: version.unwrap_or_default(),
         },
+        Command::Release {
+            version,
+            dir,
+            region,
+            rollout,
+        } => Request::Release {
+            dir,
+            region,
+            version,
+            rollout: rollout.rollout(),
+        },
+        Command::Rollback {
+            dir,
+            region,
+            rollout,
+        } => Request::Rollback {
+            dir,
+            region,
+            rollout: rollout.rollout(),
+        },
+        Command::Status { dir, region } => Request::Status { dir, region },
     };
     Printed::Answer(transport(request))
 }

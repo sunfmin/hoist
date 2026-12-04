@@ -8,8 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::config::invalid;
-use crate::{BINARY, Fault};
+use crate::config::{Binary, invalid};
+use crate::{BINARY, Fault, release};
 
 /// The environment variable `plan`, `apply` and `secrets check` read the
 /// service account's token from: the account that reads the one vault the
@@ -149,6 +149,12 @@ pub struct Boot<'a> {
     pub token: Option<&'a str>,
     /// Where the instance reads its own user data, this script.
     pub user_data_url: &'a str,
+    /// Where each release's binary comes from.
+    pub binary: &'a Binary,
+    /// The release of the service the script fetches and starts: the one
+    /// the launch configuration names (`crate::release`), none before the
+    /// first `hoist release`.
+    pub release: Option<&'a str>,
 }
 
 /// Where the service's binary is on each instance.
@@ -157,7 +163,8 @@ pub fn binary_path(service: &str) -> String {
 }
 
 /// The startup script, the instance's user data: run at each boot, it
-/// installs hoist `version` when another is there, and writes and starts
+/// installs hoist `version` when another is there, fetches the service's
+/// release when another is there, and writes and starts
 /// the service's systemd unit, whose process `hoist secrets run` starts
 /// with each secret in its environment, read from 1Password then. Neither
 /// the script nor the unit holds a secret's value; the token is a comment
@@ -169,6 +176,11 @@ pub fn script(boot: &Boot) -> String {
     let mut run = secrets_run(boot.env, boot.user_data_url);
     run.push_str(&binary_path(service));
     let install = install(version);
+    let fetch = match boot.release {
+        Some(release) => fetch(service, boot.binary, release),
+        None => String::new(),
+    };
+    let stop = release::STOP_SECS;
     let token = match boot.token {
         Some(token) => format!("{TOKEN_LINE}{token}\n"),
         None => String::new(),
@@ -179,7 +191,7 @@ pub fn script(boot: &Boot) -> String {
 # installs {BINARY} {version} and starts {service} through `{BINARY} secrets run`,
 # which reads its secrets from 1Password and gives them to its process alone.
 {token}set -eu
-{install}cat >/etc/systemd/system/{service}.service <<'UNIT'
+{install}{fetch}cat >/etc/systemd/system/{service}.service <<'UNIT'
 [Unit]
 Description={service}, started by {BINARY}
 After=network-online.target
@@ -189,6 +201,8 @@ Wants=network-online.target
 ExecStart={run}
 Restart=always
 RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec={stop}
 
 [Install]
 WantedBy=multi-user.target
@@ -210,6 +224,21 @@ pub fn install(version: &str) -> String {
     *) platform=linux-x86_64 ;;
     esac
     curl -fsSL --retry 5 "{TAP}/{BINARY}-v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
+fi
+"#
+    )
+}
+
+/// The lines of a script that fetch release `release` of `service`'s
+/// binary into `/opt/<service>` when another is there, and note it in
+/// `/opt/<service>/release`.
+fn fetch(service: &str, binary: &Binary, release: &str) -> String {
+    let Binary::GithubRelease { repo, asset, .. } = binary;
+    format!(
+        r#"if [ "$(cat /opt/{service}/release 2>/dev/null)" != "{release}" ]; then
+    mkdir -p /opt/{service}
+    curl -fsSL --retry 5 "https://github.com/{repo}/releases/download/{release}/{asset}" | tar -xz -C /opt/{service} {service}
+    echo {release} >/opt/{service}/release
 fi
 "#
     )

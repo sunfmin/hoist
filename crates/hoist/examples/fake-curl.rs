@@ -25,6 +25,13 @@
 //!   instance it makes is `PENDING` for its first Describe.
 //! - A load balancer it makes is `Status` 0 for its first Describe, a
 //!   Postgres `creating` for its first: what hoist waits for.
+//! - A scaling group starts instances up to its `DesiredCapacity` as soon
+//!   as it is made or changed, each tagged with its launch configuration's
+//!   `InstanceTags`. The load balancer's check passes on one that has a
+//!   `hoist-release` tag not in the state's `unready` list.
+//! - `GetMonitorData` answers the state's `monitor.<metric>` (a list of
+//!   numbers) on an HTTP or HTTPS listener, and no points on a TCP one, as
+//!   the real monitor counts HTTP answers on a layer-7 listener alone.
 
 use std::{
     collections::BTreeMap,
@@ -243,7 +250,12 @@ fn api(state: &mut Value, request: &Request, host: &str, fault: &str) -> (u16, S
             "the value of a parameter is not valid",
         )
     } else {
-        answer(state, &action, &region, &body)
+        // The scaling group starts what it lacks before each call is
+        // answered, as the real one does once it is made or changed.
+        converge(state, &region);
+        let answered = answer(state, &action, &region, &body);
+        converge(state, &region);
+        answered
     };
     response["RequestId"] = json!("00000000-0000-0000-0000-000000000000");
     let text = serde_json::to_string(&json!({ "Response": response })).unwrap_or_default();
@@ -412,12 +424,164 @@ fn answer(state: &mut Value, action: &str, region: &str, body: &Value) -> Value 
             });
             json!({ "TotalCount": 1, "InvocationTaskSet": [answered] })
         }
+        "DescribeAutoScalingInstances" => {
+            let group = filter(body, "auto-scaling-group-id").map(String::from);
+            let set: Vec<Value> = items(state, region, "instances")
+                .iter()
+                .filter(|instance| {
+                    instance["AutoScalingGroupId"].as_str() == group.as_deref()
+                        && instance["InstanceState"] != "TERMINATED"
+                })
+                .map(|instance| {
+                    json!({
+                        "InstanceId": instance["InstanceId"],
+                        "AutoScalingGroupId": instance["AutoScalingGroupId"],
+                        "LifeCycleState": "IN_SERVICE",
+                        "HealthStatus": "HEALTHY",
+                    })
+                })
+                .collect();
+            json!({ "TotalCount": set.len(), "AutoScalingInstanceSet": set })
+        }
+        "DescribeTargetHealth" => target_health(state, region, body),
+        "GetMonitorData" => monitor(state, region, body),
         "DescribeClasses" => json!({ "ClassInfoSet": [
             { "SpecCode": "pg.it.medium4", "CPU": 2, "Memory": 4096, "MaxStorage": 2000, "MinStorage": 10, "QPS": 4000 },
             { "SpecCode": "pg.it.large8", "CPU": 4, "Memory": 8192, "MaxStorage": 4000, "MinStorage": 10, "QPS": 8000 },
         ]}),
         _ => write(state, action, region, body),
     }
+}
+
+/// Starts the instances each scaling group lacks of its desired capacity,
+/// each tagged with its launch configuration's instance tags.
+fn converge(state: &mut Value, region: &str) {
+    let groups = items(state, region, "scaling_groups").clone();
+    let configurations = items(state, region, "configurations").clone();
+    for group in groups {
+        let gid = group["AutoScalingGroupId"].clone();
+        let live = items(state, region, "instances")
+            .iter()
+            .filter(|i| i["AutoScalingGroupId"] == gid && i["InstanceState"] != "TERMINATED")
+            .count() as u64;
+        let tags = configurations
+            .iter()
+            .find(|c| c["LaunchConfigurationId"] == group["LaunchConfigurationId"])
+            .map(|c| c["InstanceTags"].clone())
+            .unwrap_or(Value::Null);
+        for _ in live..group["DesiredCapacity"].as_u64().unwrap_or(0) {
+            let instance = json!({
+                "InstanceId": id(state, "ins"),
+                "InstanceName": group["AutoScalingGroupName"],
+                "InstanceState": "RUNNING",
+                "AutoScalingGroupId": gid,
+                "Tags": tags,
+            });
+            items(state, region, "instances").push(instance);
+        }
+    }
+}
+
+/// The value of the tag `key` of an instance.
+fn instance_tag<'a>(instance: &'a Value, key: &str) -> Option<&'a str> {
+    instance["Tags"]
+        .as_array()?
+        .iter()
+        .find(|tag| tag["Key"] == key)?["Value"]
+        .as_str()
+}
+
+/// `DescribeTargetHealth`: each listener of each load balancer asked, its
+/// targets the live instances of the groups forwarding to it, minus those
+/// deregistered.
+fn target_health(state: &mut Value, region: &str, body: &Value) -> Value {
+    let unready = state["unready"].clone();
+    let groups = items(state, region, "scaling_groups").clone();
+    let instances = items(state, region, "instances").clone();
+    let listeners = items(state, region, "listeners").clone();
+    let mut balancers = Vec::new();
+    for balancer in body["LoadBalancerIds"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default()
+    {
+        let mut answered = Vec::new();
+        for listener in listeners.iter().filter(|l| l["LoadBalancerId"] == balancer) {
+            let forwarding: Vec<&Value> = groups
+                .iter()
+                .filter(|group| {
+                    group["ForwardLoadBalancerSet"]
+                        .as_array()
+                        .is_some_and(|set| {
+                            set.iter()
+                                .any(|f| f["ListenerId"] == listener["ListenerId"])
+                        })
+                })
+                .map(|group| &group["AutoScalingGroupId"])
+                .collect();
+            let targets: Vec<Value> = instances
+                .iter()
+                .filter(|i| {
+                    forwarding.contains(&&i["AutoScalingGroupId"])
+                        && i["InstanceState"] != "TERMINATED"
+                        && i["Deregistered"] != true
+                })
+                .map(|i| {
+                    let release = instance_tag(i, "hoist-release");
+                    let healthy = release.is_some_and(|release| {
+                        !unready
+                            .as_array()
+                            .is_some_and(|list| list.iter().any(|u| u == release))
+                    });
+                    json!({ "TargetId": i["InstanceId"], "Type": "CVM", "HealthStatus": healthy })
+                })
+                .collect();
+            answered.push(json!({
+                "ListenerId": listener["ListenerId"],
+                "Protocol": listener["Protocol"],
+                "Port": listener["Port"],
+                "Rules": [{ "LocationId": "", "Targets": targets }],
+            }));
+        }
+        balancers.push(json!({ "LoadBalancerId": balancer, "Listeners": answered }));
+    }
+    json!({ "LoadBalancers": balancers })
+}
+
+/// `GetMonitorData` of a listener: the state's points of the metric on an
+/// HTTP or HTTPS listener, none on any other.
+fn monitor(state: &mut Value, region: &str, body: &Value) -> Value {
+    let dimensions = body["Instances"][0]["Dimensions"].clone();
+    let dimension = |name: &str| {
+        dimensions
+            .as_array()
+            .and_then(|all| all.iter().find(|d| d["Name"] == name))
+            .map(|d| d["Value"].as_str().unwrap_or("").to_owned())
+            .unwrap_or_default()
+    };
+    let (balancer, port) = (dimension("loadBalancerId"), dimension("loadBalancerPort"));
+    let metric = body["MetricName"].as_str().unwrap_or("").to_owned();
+    let seeded = state["monitor"][&metric].clone();
+    let layer7 = items(state, region, "listeners").iter().any(|l| {
+        l["LoadBalancerId"] == balancer.as_str()
+            && l["Port"].as_u64() == port.parse().ok()
+            && matches!(l["Protocol"].as_str(), Some("HTTP" | "HTTPS"))
+    });
+    let values = if layer7 {
+        seeded.as_array().cloned().unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let timestamps: Vec<u64> = (0..values.len() as u64)
+        .map(|i| 1_796_000_000 + i * 60)
+        .collect();
+    json!({
+        "Period": body["Period"],
+        "MetricName": metric,
+        "DataPoints": [{ "Dimensions": dimensions, "Timestamps": timestamps, "Values": values }],
+        "StartTime": body["StartTime"],
+        "EndTime": body["EndTime"],
+    })
 }
 
 /// A Describe answer: the items of `kind` `keep` keeps, as `set`, with
@@ -533,6 +697,7 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
                 "SecurityGroupIds": body["SecurityGroupIds"],
                 "UserData": body["UserData"],
                 "Tags": tags(body, "Tags"),
+                "InstanceTags": body["InstanceTags"],
             });
             let id = config["LaunchConfigurationId"].clone();
             items(state, region, "configurations").push(config);
@@ -549,7 +714,13 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
             ) else {
                 return not_found("launch configuration", &id);
             };
-            for field in ["ImageId", "InstanceTypes", "SecurityGroupIds", "UserData"] {
+            for field in [
+                "ImageId",
+                "InstanceTypes",
+                "SecurityGroupIds",
+                "UserData",
+                "InstanceTags",
+            ] {
                 if !body[field].is_null() {
                     config[field] = body[field].clone();
                 }
@@ -688,6 +859,57 @@ fn write(state: &mut Value, action: &str, region: &str, body: &Value) -> Value {
                 match by_id(state, region, "instances", "InstanceId", &id) {
                     Some(instance) => instance["InstanceState"] = json!("TERMINATED"),
                     None => return not_found("instance", &id),
+                }
+            }
+            json!({})
+        }
+        "ScaleOutInstances" => {
+            let gid = body["AutoScalingGroupId"].clone();
+            let Some(group) = by_id(state, region, "scaling_groups", "AutoScalingGroupId", &gid)
+            else {
+                return not_found("scaling group", &gid);
+            };
+            let desired = group["DesiredCapacity"].as_u64().unwrap_or(0)
+                + body["ScaleOutNumber"].as_u64().unwrap_or(0);
+            if desired > group["MaxSize"].as_u64().unwrap_or(0) {
+                return error(
+                    "ResourceInsufficient.AutoScalingGroupAboveMaxSize",
+                    "the desired capacity would be above the max size",
+                );
+            }
+            group["DesiredCapacity"] = json!(desired);
+            json!({ "ActivityId": id(state, "asa") })
+        }
+        "RemoveInstances" => {
+            let gid = body["AutoScalingGroupId"].clone();
+            let ids = body["InstanceIds"].as_array().cloned().unwrap_or_default();
+            for instance in &ids {
+                match by_id(state, region, "instances", "InstanceId", instance) {
+                    Some(found) if found["AutoScalingGroupId"] == gid => {
+                        found["InstanceState"] = json!("TERMINATED");
+                    }
+                    _ => return not_found("instance of the group", instance),
+                }
+            }
+            let Some(group) = by_id(state, region, "scaling_groups", "AutoScalingGroupId", &gid)
+            else {
+                return not_found("scaling group", &gid);
+            };
+            let desired = group["DesiredCapacity"].as_u64().unwrap_or(0);
+            group["DesiredCapacity"] = json!(desired.saturating_sub(ids.len() as u64));
+            json!({ "ActivityId": id(state, "asa") })
+        }
+        "DeregisterTargets" => {
+            for target in body["Targets"].as_array().cloned().unwrap_or_default() {
+                match by_id(
+                    state,
+                    region,
+                    "instances",
+                    "InstanceId",
+                    &target["InstanceId"],
+                ) {
+                    Some(instance) => instance["Deregistered"] = json!(true),
+                    None => return not_found("instance", &target["InstanceId"]),
                 }
             }
             json!({})

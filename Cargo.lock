@@ -37,7 +37,18 @@ name = "agent-cli-runtime-pure"
 version = "0.1.0"
 source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
 dependencies = [
- "agent-help",
+ "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117)",
+ "flux-alloc",
+ "flux-core",
+]
+
+[[package]]
+name = "agent-help"
+version = "0.1.0"
+source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
+dependencies = [
+ "agent-help-derive 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117)",
+ "clap",
  "flux-alloc",
  "flux-core",
 ]
@@ -47,10 +58,21 @@ name = "agent-help"
 version = "0.1.0"
 source = "git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191#ba1d933722065f06b9ef9dc24ad0d7830893e191"
 dependencies = [
- "agent-help-derive",
+ "agent-help-derive 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
  "clap",
  "flux-alloc",
  "flux-core",
+]
+
+[[package]]
+name = "agent-help-derive"
+version = "0.1.0"
+source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
+dependencies = [
+ "heck",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -622,7 +644,7 @@ name = "hoist"
 version = "0.1.0"
 dependencies = [
  "agent-cli-runtime",
- "agent-help",
+ "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
  "base64 0.22.1",
  "clap",
  "hoist-core",
@@ -635,7 +657,7 @@ dependencies = [
 name = "hoist-core"
 version = "0.1.0"
 dependencies = [
- "agent-help",
+ "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
  "flux-alloc",
  "flux-core",
  "flux-rs",
@@ -856,7 +878,7 @@ dependencies = [
  "libc",
  "redox_syscall",
  "smallvec",
- "windows-link 0.2.1",
+ "windows-link",
 ]
 
 [[package]]

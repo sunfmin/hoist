@@ -1,6 +1,6 @@
 ---
 name: hoist
-description: Use when a task puts a service's binary into production on cloud virtual machines, runs its database migration before a release, or writes, checks or changes its hoist.toml (regions, scaling, load balancer, Postgres, bucket, the secrets its instances read from 1Password).
+description: Use when a task puts a service's binary into production on cloud virtual machines, runs its database migration before a release, rolls a release onto its instances or back, reads what runs, or writes, checks or changes its hoist.toml (regions, scaling, load balancer, Postgres, bucket, the secrets its instances read from 1Password).
 ---
 
 # hoist
