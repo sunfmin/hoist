@@ -1,6 +1,6 @@
 ---
 name: hoist
-description: Use when a task needs `hoist`. Say here what it is for, and when an agent should reach for it.
+description: Use when a task puts a service's binary into production on cloud virtual machines, or writes, checks or changes its hoist.toml (regions, scaling, load balancer, Postgres, bucket).
 ---
 
 # hoist
