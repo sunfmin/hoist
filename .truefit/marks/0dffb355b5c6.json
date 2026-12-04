@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A field added to the format is added to the template, which is both what `init` writes and what `help formats` shows; a field the file holds that hoist does not know is refused, so a typo is never ignored.",
+  "source": "docs/adr/0001-declarative-deploys.md:21"
+}
