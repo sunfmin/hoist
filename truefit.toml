@@ -19,6 +19,12 @@ says = "a field the file holds that hoist does not know is refused, so a typo is
 source = "docs/adr/0001-declarative-deploys.md:21"
 check = ["test an_unknown_key_is_malformed_naming_it"]
 
+[[promise]]
+name = "one-migration-at-a-time"
+says = "A second migration while one holds it runs nothing and is refused `locked`."
+source = "docs/adr/0004-migrations-run-once-before-the-release.md:11"
+check = ["test of_two_migrates_at_once_only_one_runs_its_command"]
+
 # The stand-in of curl hoist reaches Tencent Cloud through
 # (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):
 # each case is a call hoist makes, as it makes it (tests/contract/tc-shape

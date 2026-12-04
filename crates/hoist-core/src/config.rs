@@ -42,6 +42,7 @@ pub struct Config {
     pub service: String,
     pub binary: Binary,
     pub secrets: Secrets,
+    pub migrate: Option<Migrate>,
     pub regions: Vec<Region>,
 }
 
@@ -55,6 +56,19 @@ pub enum Binary {
         asset: String,
         port: u16,
     },
+}
+
+/// The service's database migration, run once before each release by
+/// `hoist migrate` (`crate::migrate`).
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Migrate {
+    /// The variable of `[secrets.env]` that holds the store's connection
+    /// string.
+    pub store: String,
+    /// The binary's arguments for a command that opens the store, and so
+    /// runs each migration step it has not run.
+    pub args: Vec<String>,
 }
 
 /// Where the binary's environment comes from.
@@ -214,6 +228,8 @@ struct Raw {
     service: RawService,
     binary: Binary,
     secrets: Secrets,
+    #[serde(default)]
+    migrate: Option<Migrate>,
     region: Vec<RawRegion>,
 }
 
@@ -264,6 +280,9 @@ pub fn parse(text: &str) -> Result<Config, Vec<Fault>> {
     check_name("service.name", &raw.service.name, &mut faults);
     check_binary(&raw.binary, &mut faults);
     secrets::check(raw.secrets.env(), &mut faults);
+    if let Some(migrate) = &raw.migrate {
+        check_migrate(migrate, raw.secrets.env(), &mut faults);
+    }
     if raw.region.is_empty() {
         let fix = "add a `[[region]]` table, as `hoist init` writes one";
         faults.push(invalid(String::from("no region"), String::from(fix)));
@@ -282,6 +301,7 @@ pub fn parse(text: &str) -> Result<Config, Vec<Fault>> {
         service: raw.service.name,
         binary: raw.binary,
         secrets: raw.secrets,
+        migrate: raw.migrate,
         regions,
     })
 }
@@ -357,6 +377,28 @@ fn check_binary(binary: &Binary, faults: &mut Vec<Fault>) {
         faults.push(invalid(message, fix));
     }
     check_port("binary.port", *port, faults);
+}
+
+/// `[migrate]`: its store a variable of `env`, each argument one the
+/// migration's script can quote.
+fn check_migrate(migrate: &Migrate, env: &BTreeMap<String, String>, faults: &mut Vec<Fault>) {
+    if !env.contains_key(&migrate.store) {
+        let message = format!(
+            "migrate.store \"{}\" is not a variable of [secrets.env]",
+            migrate.store
+        );
+        let fix = String::from(
+            "set migrate.store to the variable of [secrets.env] that holds the store's connection string",
+        );
+        faults.push(invalid(message, fix));
+    }
+    for arg in &migrate.args {
+        if arg.contains('\'') || arg.chars().any(char::is_control) {
+            let message = format!("migrate.args: \"{arg}\" holds a `'` or a control character");
+            let fix = String::from("give migrate.args without `'` or control characters");
+            faults.push(invalid(message, fix));
+        }
+    }
 }
 
 fn check_port(key: &str, port: u16, faults: &mut Vec<Fault>) {

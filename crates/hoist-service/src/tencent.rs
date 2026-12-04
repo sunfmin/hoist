@@ -9,10 +9,12 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hoist_core::{
-    Fault, Refusal, RegionApplied, RegionPlan, Write,
+    Fault, Refusal, RegionApplied, RegionMigrated, RegionPlan, Write,
     cloud::{self, Api, Body, Bucket, Call, Next, Seen, Step},
     config::{self, Config, Region, Secrets},
+    migrate::{self, OneOff, Versions},
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -485,5 +487,209 @@ pub fn regions<'a>(config: &'a Config, only: Option<&str>) -> Result<Vec<&'a Reg
                 fix: format!("give --region one of: {}", names.join(", ")),
             })
         }
+    }
+}
+
+/// What `migrate` runs in each region.
+pub struct Migration<'a> {
+    pub version: &'a str,
+    /// The one-off instance's user data, in base64.
+    pub user_data: &'a str,
+    /// The script its automation agent runs.
+    pub command: &'a str,
+    pub poll: Duration,
+}
+
+/// `migrate` of one region: makes the one-off instance, runs the migration
+/// on it, and terminates it, whatever the migration did.
+pub fn migrate(
+    config: &Config,
+    region: &Region,
+    credentials: &Credentials,
+    migration: &Migration,
+) -> Result<RegionMigrated, Vec<Fault>> {
+    let client = Client {
+        region,
+        credentials,
+    };
+    let seen = see(&config.service, &client).map_err(|fault| vec![fault])?;
+    let place = migrate::place(&config.service, region, &seen).map_err(|fault| vec![fault])?;
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let terminate_at = migrate::cloud_time(now + migrate::LIFETIME_SECS);
+    let body = migrate::run_instances(&OneOff {
+        service: &config.service,
+        region,
+        place: &place,
+        user_data: migration.user_data,
+        terminate_at: &terminate_at,
+    });
+    let api = Api::RunInstances;
+    let made = client.call(api, &body).map_err(|fault| vec![fault])?;
+    let ids: Vec<String> = read(
+        api,
+        made.get("InstanceIdSet").cloned().unwrap_or(Value::Null),
+    )
+    .map_err(|f| vec![f])?;
+    let Some(id) = ids.first() else {
+        return Err(vec![tool(String::from(
+            "RunInstances answered no instance",
+        ))]);
+    };
+    let ran = on_instance(&client, id, migration);
+    let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
+    let terminated = client.call(Api::TerminateInstances, &ids);
+    let mut faults = match ran {
+        Ok(versions) if terminated.is_ok() => {
+            return Ok(RegionMigrated {
+                region: region.name.clone(),
+                location: region.location.clone(),
+                version: String::from(migration.version),
+                versions,
+            });
+        }
+        Ok(_) => Vec::new(),
+        Err(faults) => faults,
+    };
+    if let Err(mut fault) = terminated {
+        fault.message = format!(
+            "the one-off instance {id} is not terminated, and terminates itself at {terminate_at}: {}",
+            fault.message
+        );
+        faults.push(fault);
+    }
+    Err(faults)
+}
+
+/// Waits for instance `id` to run and its automation agent to be online,
+/// runs the migration's command there, and reads its answer.
+fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versions, Vec<Fault>> {
+    let poll = migration.poll;
+    let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
+    let state = |api, set: &str, field: &str| -> Result<String, Fault> {
+        let response = client.call(api, &ids)?;
+        let first = response.get(set).and_then(|set| set.get(0));
+        Ok(first
+            .and_then(|item| item.get(field))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_owned())
+    };
+    let rounds = |what: &str| unsettled(&client.region.name, what);
+    let mut running = false;
+    for _ in 0..ROUNDS {
+        if state(Api::DescribeInstances, "InstanceSet", "InstanceState").map_err(|f| vec![f])?
+            == "RUNNING"
+        {
+            running = true;
+            break;
+        }
+        thread::sleep(poll);
+    }
+    if !running {
+        return Err(vec![rounds("the one-off instance did not run")]);
+    }
+    let mut online = false;
+    for _ in 0..ROUNDS {
+        let api = Api::DescribeAutomationAgentStatus;
+        if state(api, "AutomationAgentSet", "AgentStatus").map_err(|f| vec![f])? == "Online" {
+            online = true;
+            break;
+        }
+        thread::sleep(poll);
+    }
+    if !online {
+        return Err(vec![rounds(
+            "the one-off instance's automation agent was not online",
+        )]);
+    }
+    let body = Body::object(vec![
+        ("Content", Body::Text(STANDARD.encode(migration.command))),
+        ("InstanceIds", Body::texts(&[id])),
+        ("CommandType", Body::text("SHELL")),
+        ("Timeout", Body::Number(migrate::TIMEOUT_SECS)),
+        ("Username", Body::text("root")),
+        ("WorkingDirectory", Body::text("/root")),
+    ]);
+    let invoked = client.call(Api::RunCommand, &body).map_err(|f| vec![f])?;
+    let invocation = invoked
+        .get("InvocationId")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let tasks = Body::object(vec![
+        (
+            "Filters",
+            Body::List(vec![Body::object(vec![
+                ("Name", Body::text("invocation-id")),
+                ("Values", Body::texts(&[&invocation])),
+            ])]),
+        ),
+        ("HideOutput", Body::Flag(false)),
+    ]);
+    let most = migrate::TIMEOUT_SECS * 1000 / u64::try_from(poll.as_millis()).unwrap_or(1).max(1);
+    for _ in 0..(most + ROUNDS as u64) {
+        let api = Api::DescribeInvocationTasks;
+        let response = client.call(api, &tasks).map_err(|f| vec![f])?;
+        let task: Option<Task> = read(
+            api,
+            response
+                .get("InvocationTaskSet")
+                .and_then(|set| set.get(0))
+                .cloned()
+                .unwrap_or(Value::Null),
+        )
+        .map_err(|f| vec![f])?;
+        let Some(task) = task.filter(|task| !RUNNING.contains(&task.task_status.as_str())) else {
+            thread::sleep(poll);
+            continue;
+        };
+        let printed = STANDARD
+            .decode(task.task_result.output.as_bytes())
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default();
+        let ended = format!(
+            "ended {}, exit {}",
+            task.task_status, task.task_result.exit_code
+        );
+        let last = printed
+            .lines()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .and_then(|line| serde_json::from_str(line).ok());
+        return migrate::answered(last, &printed, &ended);
+    }
+    Err(vec![rounds("the migration did not end")])
+}
+
+/// The statuses of an invocation's task that are not its end.
+const RUNNING: [&str; 4] = ["PENDING", "DELIVERING", "DELIVER_DELAYED", "RUNNING"];
+
+/// An invocation's task, as `DescribeInvocationTasks` answers it.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Task {
+    task_status: String,
+    #[serde(default)]
+    task_result: TaskResult,
+}
+
+/// What the task printed, in base64, and its exit code.
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct TaskResult {
+    #[serde(default)]
+    exit_code: i64,
+    #[serde(default)]
+    output: String,
+}
+
+/// The fault when `what` did not happen within the reads hoist makes.
+fn unsettled(region: &str, what: &str) -> Fault {
+    Fault {
+        code: Refusal::Unsettled,
+        message: format!("region {region}: {what} in time; the instance is terminated"),
+        fix: String::from("run `hoist migrate` again"),
     }
 }

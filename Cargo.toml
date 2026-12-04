@@ -22,6 +22,12 @@ agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "5a0774f83e5a
 # The launch configuration's user data, which the cloud takes in base64.
 base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
+# The store of the service a migration runs against: its lock and its
+# version (`hoist migrate`). The client agent-cli-runtime's `pg::Store` uses.
+postgres = "0.19.15"
+# A throwaway Postgres cluster for a test of `hoist migrate`, from the
+# agent-cli commit agent-help is pinned at.
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "5a0774f83e5ac225c2b803baeca2381ddda1c117", default-features = false, features = ["cluster"] }
 # 1Password through a service account, in-process: the secrets'
 # references read (docs/adr/0003). At the revision optokens and sesame use.
 opcore = { git = "https://github.com/sunfmin/opcore", rev = "fe0f9e8ac8758704847a048f91d7070fded6adcb" }

@@ -166,14 +166,9 @@ pub fn binary_path(service: &str) -> String {
 pub fn script(boot: &Boot) -> String {
     let service = boot.service;
     let version = boot.version;
-    let mut run = format!("{INSTALLED} secrets run");
-    if !boot.env.is_empty() {
-        run.push_str(&format!(" --token-url {}", boot.user_data_url));
-    }
-    for (name, reference) in boot.env {
-        run.push_str(&format!(" \"--env={name}={reference}\""));
-    }
-    run.push_str(&format!(" -- {}", binary_path(service)));
+    let mut run = secrets_run(boot.env, boot.user_data_url);
+    run.push_str(&binary_path(service));
+    let install = install(version);
     let token = match boot.token {
         Some(token) => format!("{TOKEN_LINE}{token}\n"),
         None => String::new(),
@@ -184,14 +179,7 @@ pub fn script(boot: &Boot) -> String {
 # installs {BINARY} {version} and starts {service} through `{BINARY} secrets run`,
 # which reads its secrets from 1Password and gives them to its process alone.
 {token}set -eu
-if [ "$({INSTALLED} --version 2>/dev/null)" != "{BINARY} {version}" ]; then
-    case "$(uname -m)" in
-    aarch64 | arm64) platform=linux-arm64 ;;
-    *) platform=linux-x86_64 ;;
-    esac
-    curl -fsSL --retry 5 "{TAP}/{BINARY}-v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
-fi
-cat >/etc/systemd/system/{service}.service <<'UNIT'
+{install}cat >/etc/systemd/system/{service}.service <<'UNIT'
 [Unit]
 Description={service}, started by {BINARY}
 After=network-online.target
@@ -210,6 +198,36 @@ systemctl enable {service}.service
 systemctl restart {service}.service
 "#
     )
+}
+
+/// The lines of a script that install hoist `version` at [`INSTALLED`]
+/// when another is there.
+pub fn install(version: &str) -> String {
+    format!(
+        r#"if [ "$({INSTALLED} --version 2>/dev/null)" != "{BINARY} {version}" ]; then
+    case "$(uname -m)" in
+    aarch64 | arm64) platform=linux-arm64 ;;
+    *) platform=linux-x86_64 ;;
+    esac
+    curl -fsSL --retry 5 "{TAP}/{BINARY}-v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
+fi
+"#
+    )
+}
+
+/// The start of a command line that runs what follows it with each
+/// secret of `env` in its environment: `hoist secrets run`, its token read
+/// from `user_data_url` when `env` names any, then `-- `.
+pub fn secrets_run(env: &BTreeMap<String, String>, user_data_url: &str) -> String {
+    let mut run = format!("{INSTALLED} secrets run");
+    if !env.is_empty() {
+        run.push_str(&format!(" --token-url {user_data_url}"));
+    }
+    for (name, reference) in env {
+        run.push_str(&format!(" \"--env={name}={reference}\""));
+    }
+    run.push_str(" -- ");
+    run
 }
 
 /// The token a startup script holds: none when it holds none.

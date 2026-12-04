@@ -558,6 +558,12 @@ apis!(
     CreateAutoScalingGroup,
     ModifyAutoScalingGroup,
     CreateInstances,
+    RunInstances,
+    DescribeInstances,
+    TerminateInstances,
+    DescribeAutomationAgentStatus,
+    RunCommand,
+    DescribeInvocationTasks,
 );
 
 impl Api {
@@ -586,6 +592,10 @@ impl Api {
             | Api::ModifyListener => "clb",
             Api::DescribeDBInstances | Api::DescribeClasses | Api::CreateInstances => "postgres",
             Api::GetUserAppId => "cam",
+            Api::RunInstances | Api::DescribeInstances | Api::TerminateInstances => "cvm",
+            Api::DescribeAutomationAgentStatus | Api::RunCommand | Api::DescribeInvocationTasks => {
+                "tat"
+            }
         }
     }
 
@@ -595,6 +605,7 @@ impl Api {
             "as" => "2018-04-19",
             "clb" => "2018-03-17",
             "cam" => "2019-01-16",
+            "tat" => "2020-10-28",
             _ => "2017-03-12",
         }
     }

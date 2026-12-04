@@ -3,6 +3,7 @@
 //! in-process, and with `serve` a server calls it for a client.
 
 mod curl;
+mod migrate_run;
 mod secrets;
 mod tc3;
 mod tencent;
@@ -14,10 +15,12 @@ use std::{
     process::{Command, Stdio},
 };
 
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hoist_core::{
-    Answer, Finding, Request, cloud,
+    Answer, Finding, Request, VERSION, cloud,
     config::{self, Config},
     init::{self, Init, Step},
+    migrate,
 };
 
 /// Answers `request`: the one function every command runs through.
@@ -46,6 +49,12 @@ pub fn handle(request: Request) -> Answer {
             env,
             program,
         } => secrets::run(token_url.as_deref(), &env, &program),
+        Request::MigrateRun { store, program } => migrate_run::run(&store, &program),
+        Request::Migrate {
+            dir,
+            region,
+            version,
+        } => run_migrate(&dir, region.as_deref(), &version),
     }
 }
 
@@ -136,6 +145,50 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
         }
     }
     Answer::Applied { applied }
+}
+
+/// `hoist migrate`: release `version`'s migration run on a one-off
+/// instance of each region in turn, stopping at the first refused.
+fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
+    if !migrate::is_version(version) {
+        return Answer::refused(vec![migrate::bad_version(version)]);
+    }
+    let (config, credentials, _) = match ready(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let Some(migration) = &config.migrate else {
+        return Answer::refused(vec![migrate::unconfigured()]);
+    };
+    let env = config.secrets.env();
+    let token = match secrets::token() {
+        Ok(token) => Some(token),
+        Err(fault) if !env.is_empty() => return Answer::refused(vec![fault]),
+        Err(_) => None,
+    };
+    let user_data = STANDARD.encode(migrate::user_data(&config.service, token.as_deref()));
+    let command = migrate::command(&migrate::Run {
+        service: &config.service,
+        binary: &config.binary,
+        migrate: migration,
+        env,
+        version,
+        hoist: VERSION,
+    });
+    let migration = tencent::Migration {
+        version,
+        user_data: &user_data,
+        command: &command,
+        poll: tencent::poll(env::var(tencent::POLL).ok()),
+    };
+    let mut migrated = Vec::new();
+    for region in tencent::regions(&config, only).unwrap_or_default() {
+        match tencent::migrate(&config, region, &credentials, &migration) {
+            Ok(region) => migrated.push(region),
+            Err(faults) => return Answer::refused(faults),
+        }
+    }
+    Answer::Migrated { migrated }
 }
 
 /// What `plan` and `apply` need: the file, checked to hold `only` when it
