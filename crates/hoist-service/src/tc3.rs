@@ -114,6 +114,25 @@ mod tests {
         );
     }
 
+    /// A key of a whole block is used as it is, a longer one by its digest
+    /// (RFC 2104): the expected values are Python's hmac and hashlib.
+    #[test]
+    fn a_key_of_a_block_or_longer_signs_as_rfc_2104_says() {
+        for (length, expected) in [
+            (
+                64,
+                "890f3a16e0ca0aaa3bf180f70fa8e3970b3fd6505e98fde157988dcc19d1685c",
+            ),
+            (
+                100,
+                "1c28735416d320163f56f81bdbb83d651eed508d184e6b8b03662740a533293e",
+            ),
+        ] {
+            let key = vec![b'k'; length];
+            assert_eq!(hex(&hmac(&key, b"message")), expected, "a key of {length}");
+        }
+    }
+
     #[test]
     fn a_timestamp_s_date_is_its_utc_day() {
         assert_eq!(date(0), "1970-01-01");

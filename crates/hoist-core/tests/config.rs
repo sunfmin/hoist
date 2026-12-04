@@ -218,3 +218,16 @@ fn every_rule_broken_is_named_at_once() {
     assert!(faults.iter().all(|fault| fault.code == Refusal::Invalid));
     assert!(faults.iter().all(|fault| !fault.fix.is_empty()));
 }
+
+#[test]
+fn a_region_s_resource_name_may_be_as_long_as_the_cloud_takes() {
+    let service = "a".repeat(15);
+    let region = |length: usize| {
+        let text = edited("name = \"shop\"", &format!("name = \"{service}\""));
+        let name = "b".repeat(length);
+        text.replacen("name = \"intl\"", &format!("name = \"{name}\""), 1)
+    };
+    let longest = config::RESOURCE_NAME_MAX - service.len() - 1;
+    assert_eq!(codes(&region(longest)), []);
+    assert_eq!(codes(&region(longest + 1)), [Refusal::Invalid]);
+}
