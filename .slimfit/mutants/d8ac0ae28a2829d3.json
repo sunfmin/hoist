@@ -1,0 +1,40 @@
+{
+  "tree": "77e873859b637d4864cecfbfd5d44cd193c16f28+d1fba762150c532c",
+  "picker": "codex:01a240d8-9ded-7b42-a3fa-c216b4b35e0c:default",
+  "author": "claude-code:6fb492b7-8c34-5e3a-a775-ae8cdd4810dc:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:320:19: replace > with >= in check_joined",
+        "why": "A combined name of exactly 55 characters should pass, and the shown tests use shorter names.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1300:46: replace && with || in plan_listener",
+        "why": "The listener drift test changes the health path, leaving wrong-port TCP and right-port non-TCP listeners untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1633:32: replace match guard tagged(tags, &want.tag) with true in plan_bucket",
+        "why": "The bucket tests cover creation and reuse of the resulting tagged bucket, leaving a readable bucket with missing or mismatched tags untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:198:34: replace == with != in describe",
+        "why": "This swaps string and numeric Describe limits, which the stand-in ignores and the contract fixtures supply independently of the client.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/tc3.rs:52:18: replace > with == in hmac",
+        "why": "The signing fixture uses a short key, so it misses the block-boundary change and the panic when copying a key longer than 64 bytes.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 2229
+}
