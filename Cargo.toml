@@ -27,7 +27,7 @@ clap = { version = "4.5", features = ["derive"] }
 postgres = "0.19.15"
 # A throwaway Postgres cluster for a test of `hoist migrate`, from the
 # agent-cli commit agent-help is pinned at.
-agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "5a0774f83e5ac225c2b803baeca2381ddda1c117", default-features = false, features = ["cluster"] }
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "ba1d933722065f06b9ef9dc24ad0d7830893e191", default-features = false, features = ["cluster"] }
 # 1Password through a service account, in-process: the secrets'
 # references read (docs/adr/0003). At the revision optokens and sesame use.
 opcore = { git = "https://github.com/sunfmin/opcore", rev = "fe0f9e8ac8758704847a048f91d7070fded6adcb" }
