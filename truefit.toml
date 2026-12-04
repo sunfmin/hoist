@@ -6,3 +6,177 @@
 sources = ["docs/adr/*.md"]
 # nextest prints `<binary> <test>`; truefit matches a name after `::`.
 tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
+
+# The stand-in of curl hoist reaches Tencent Cloud through
+# (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):
+# each case is a call hoist makes, as it makes it (tests/contract/tc-shape
+# prints what hoist reads of the answer). The real side signs it with a
+# real key (tests/contract/real-curl); each name is one no account holds.
+[contract]
+standins = ["tests/contract/fake-*"]
+
+[[standin]]
+name = "tencentcloud"
+run = ["tests/contract/tc-shape", "fake-curl"]
+real = ["tests/contract/tc-shape", "real-curl"]
+needs = "curl, jq and uv on PATH, and in the optokens Profile tencentcloud (or $HOIST_CONTRACT_PROFILE) a Tencent Cloud international key whose CAM user may read VPC, AS, CLB, PostgreSQL, CAM and COS"
+ready = ["tests/contract/real-ready"]
+version = ["sh", "-c", "curl --version | head -n 1"]
+faults = ["signature", "refused", "unreachable"]
+fault_env = "FAKE_CURL_FAULT"
+
+[[standin.case]]
+name = "no-vpc-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://vpc.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeVpcs"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"vpc-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":\"100\"}"
+'''
+
+[[standin.case]]
+name = "no-security-group-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://vpc.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeSecurityGroups"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"security-group-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":\"100\"}"
+'''
+
+[[standin.case]]
+name = "no-launch-configuration-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://as.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/as/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeLaunchConfigurations"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2018-04-19"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"launch-configuration-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":100}"
+'''
+
+[[standin.case]]
+name = "no-scaling-group-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://as.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/as/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeAutoScalingGroups"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2018-04-19"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"auto-scaling-group-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":100}"
+'''
+
+[[standin.case]]
+name = "no-load-balancer-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://clb.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/clb/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeLoadBalancers"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2018-03-17"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Limit\":100,\"LoadBalancerName\":\"hoist-contract-none\"}"
+'''
+
+[[standin.case]]
+name = "no-postgres-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://postgres.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/postgres/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeDBInstances"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"db-instance-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":100}"
+'''
+
+[[standin.case]]
+name = "postgres-classes-of-a-zone"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://postgres.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/postgres/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeClasses"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"DBEngine\":\"postgresql\",\"DBMajorVersion\":\"16\",\"Zone\":\"ap-singapore-2\"}"
+'''
+env = { SHAPE = "{ClassInfoSet: [.ClassInfoSet[] | select(.CPU == 2 and .Memory == 4096) | {SpecCode: (.SpecCode | type), CPU, Memory}][:1]}" }
+
+[[standin.case]]
+name = "the-account-s-appid"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://cam.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/cam/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: GetUserAppId"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2019-01-16"
+data-binary = "{}"
+'''
+env = { SHAPE = "{AppId: (.AppId | type)}" }
+
+[[standin.case]]
+name = "a-wrong-signature"
+fault = "signature"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://vpc.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=0000000000000000000000000000000000000000000000000000000000000000"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeVpcs"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"vpc-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":\"100\"}"
+'''
+
+[[standin.case]]
+name = "a-vpc-the-cloud-refuses"
+fault = "refused"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://vpc.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: CreateVpc"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"CidrBlock\":\"10.0.0.0/33\",\"Tags\":[{\"Key\":\"hoist\",\"Value\":\"contract/none\"}],\"VpcName\":\"hoist-contract-none\"}"
+'''
+
+[[standin.case]]
+name = "no-network"
+fault = "unreachable"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://vpc.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/vpc/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: DescribeVpcs"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"Filters\":[{\"Name\":\"vpc-name\",\"Values\":[\"hoist-contract-none\"]}],\"Limit\":\"100\"}"
+'''
+ready = ["sh", "-c", "! curl -sm2 -o /dev/null https://vpc.intl.tencentcloudapi.com/"]
+needs = "a host with no network"
+
+[[standin.case]]
+name = "no-bucket-of-the-name"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "--aws-sigv4", "aws:amz:ap-singapore:s3", "--head", "https://hoist-contract-none-1250000000.cos.ap-singapore.myqcloud.com/"]
+stdin = '''
+user = "<user>"
+'''

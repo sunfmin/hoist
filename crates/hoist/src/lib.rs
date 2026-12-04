@@ -34,7 +34,7 @@ const VERSION: &str = match option_env!("HOIST_RELEASE") {
 ///
 /// {table:refusal}
 ///
-/// Run `hoist <command> --help` before a command's first run; start with `hoist doctor`, then `hoist init` in the service's repository.
+/// Run `hoist <command> --help` before a command's first run; start with `hoist doctor`, then `hoist init` in the service's repository, `hoist check`, `hoist plan`, and `hoist apply`.
 #[derive(Parser)]
 #[command(name = "hoist", version = VERSION)]
 #[command(verbatim_doc_comment, disable_help_subcommand = true)]
@@ -47,7 +47,7 @@ struct Cli {
 enum Command {
     /// Reads everything hoist needs, changes nothing, and names the fix of each finding.
     ///
-    /// It reads the machine `handle` runs on. It answers `{"findings": [{"finding": "…", "fix": "…"}]}`, an empty list when all is well, and exits 0 either way.
+    /// It reads the machine `handle` runs on: that `curl` runs, and that the cloud's key is in `TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY`. It answers `{"findings": [{"finding": "…", "fix": "…"}]}`, an empty list when all is well, and exits 0 either way.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Doctor,
     /// Writes a commented `hoist.toml` for a service into its repository.
@@ -101,6 +101,72 @@ enum Command {
         /// The directory of the service's repository; the current one when left out.
         #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
         dir: String,
+    },
+    /// Answers how the cloud differs from `hoist.toml`, each resource's step, and changes nothing.
+    ///
+    /// Run it before `hoist apply`, and after it to see the cloud settled. It reads `hoist.toml` in `--dir`, then each region from the cloud with reads only (Describe calls, `GetUserAppId`, a HEAD and a GET of the bucket), through `curl`, signed with the key in `TENCENTCLOUD_SECRET_ID` and `TENCENTCLOUD_SECRET_KEY`; run it as `(eval "$(optokens env <profile>)"; hoist plan)`. A region whose cloud account has its own key is planned alone, `--region <name>`, under that key.
+    ///
+    /// Every resource of a region is named `<service>-<region>` and tagged `hoist` = `<service>/<region>`: a VPC with a subnet per zone, a security group and its rules, a launch configuration, a public CLB and its TCP listener on `load_balancer.port`, a scaling group behind it, a Postgres and a COS bucket (`<bucket.name>-<AppId>`). A VPC of that name is used even without the tag, and hoist then makes no subnet in it. It answers each region's steps, in the order `apply` takes them:
+    ///
+    /// ```json
+    /// {"plan": [{"region": "intl", "location": "ap-singapore", "steps": [
+    ///   {"resource": "vpc", "name": "shop-intl", "action": "ok", "id": "vpc-1a2b3c4d"},
+    ///   {"resource": "scaling_group", "name": "shop-intl", "action": "update", "id": "asg-5e6f7a8b",
+    ///    "changes": [{"field": "max", "now": "4", "want": "6"}]},
+    ///   {"resource": "postgres", "name": "shop-intl", "action": "create"}]}]}
+    /// ```
+    ///
+    /// Each step's `action`: `create` (not there: `apply` makes it), `update` (hoist's, and `changes` differ: `apply` changes them), `ok`, `pending` (being made), `delete` (hoist's, and the file no longer wants it: never deleted, only reported; delete it by hand), `foreign` (its name is taken by one without hoist's tag: never changed), `manual` (it differs in a way `apply` does not change; `why` says what to do). A `create` step after a `foreign` or `manual` one may wait for it, and says so in `why`.
+    ///
+    /// ## Refusals
+    ///
+    /// - `missing`, `malformed`, `invalid`: as `hoist check`.
+    /// - `usage`: `--region` names no region of the file.
+    /// - `credentials`: the key is not in the environment.
+    /// - `cloud`: the cloud refused a call; each region's fault names the action and the cloud's code. `UnauthorizedOperation` means the key's CAM user lacks read access to that service.
+    /// - `tool`: `curl` did not run or reach the cloud.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Plan {
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Plans this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+    },
+    /// Makes the cloud match `hoist.toml`: takes each `create` and `update` step of `hoist plan`, and deletes nothing.
+    ///
+    /// Run it after `hoist plan` shows what it will do; it makes resources that cost money (instances, a CLB, a Postgres). It reads and writes as `hoist plan` reads, region after region (`--region` for one). Each round reads the region again, plans it, and makes the next step's one call, so a run stopped midway is finished by running it again; while a resource is being made (a CLB, a Postgres) it waits, `HOIST_POLL_MS` milliseconds between reads (5000), what needs it. Applied to a cloud that matches the file, it makes no write.
+    ///
+    /// It changes only what carries hoist's tag. A `foreign` resource is never changed, a `delete` step never taken, a `manual` one left for a person. A Postgres is made with the administrator `hoist` and a password `apply` makes and keeps, before the Postgres is made, in the optokens Profile `secrets.profile`, Field `POSTGRES_PASSWORD_<REGION>` (`optokens put --now`); no instance yet runs the release.
+    ///
+    /// It answers each region's writes, in order, and its steps after them, as `hoist plan` answers them:
+    ///
+    /// ```json
+    /// {"applied": [{"region": "intl", "location": "ap-singapore",
+    ///   "writes": [{"call": "CreateVpc", "resource": "vpc", "name": "shop-intl"}],
+    ///   "steps": [{"resource": "vpc", "name": "shop-intl", "action": "ok", "id": "vpc-1a2b3c4d"}]}]}
+    /// ```
+    ///
+    /// `--dry-run` answers the steps `hoist plan` does, and no writes.
+    ///
+    /// ## Refusals
+    ///
+    /// As `hoist plan`, and:
+    ///
+    /// - `cloud`: the cloud refused a write; the message names the writes made before it, and `apply` again goes on from them.
+    /// - `tool`: `curl` failed, or `optokens` could not keep the Postgres password (then no Postgres is made).
+    /// - `unsettled`: a resource was still being made after its last read; run `hoist plan`, then `hoist apply` again.
+    #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
+    Apply {
+        /// The directory of the service's repository; the current one when left out.
+        #[arg(long, value_name = "DIR", default_value = ".", verbatim_doc_comment)]
+        dir: String,
+        /// Applies this region of the file alone; every region when left out.
+        #[arg(long, value_name = "NAME", verbatim_doc_comment)]
+        region: Option<String>,
+        #[command(flatten)]
+        dry_run: DryRun,
     },
     /// Shows one topic of this manual, or all of it.
     ///
@@ -191,6 +257,16 @@ fn run(args: impl IntoIterator<Item = OsString>) -> Printed {
             dry_run: dry_run.dry_run,
         },
         Command::Check { dir } => Request::Check { dir },
+        Command::Plan { dir, region } => Request::Plan { dir, region },
+        Command::Apply {
+            dir,
+            region,
+            dry_run,
+        } => Request::Apply {
+            dir,
+            region,
+            dry_run: dry_run.dry_run,
+        },
     };
     Printed::Answer(transport(request))
 }

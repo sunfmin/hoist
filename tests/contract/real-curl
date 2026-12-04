@@ -1,0 +1,12 @@
+#!/bin/sh
+# The real curl, its stdin's placeholders swapped for a real key's, never
+# printed: of a call of Tencent Cloud's API, `<id>`, `<timestamp>` and
+# `<signature>` (signed by sign.py, as hoist signs); of COS, `<user>`. The
+# key is the optokens Profile $HOIST_CONTRACT_PROFILE's (default
+# tencentcloud), TENCENTCLOUD_SECRET_ID and TENCENTCLOUD_SECRET_KEY.
+here=$(cd "$(dirname "$0")" && pwd)
+profile=${HOIST_CONTRACT_PROFILE:-tencentcloud}
+eval "$(optokens env "$profile")" || exit 2
+export TENCENTCLOUD_SECRET_ID TENCENTCLOUD_SECRET_KEY
+for url; do :; done
+uv run --quiet --no-project python -I "$here/sign.py" "$url" | curl "$@"

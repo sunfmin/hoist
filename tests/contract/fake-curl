@@ -1,0 +1,6 @@
+#!/bin/sh
+# The stand-in of curl, crates/hoist/examples/fake-curl.rs (its doc says
+# what it answers), built and run by cargo from this repo: the program the
+# tests put first on PATH as `curl`.
+here=$(cd "$(dirname "$0")" && pwd)
+exec cargo run --quiet --manifest-path "$here/../../Cargo.toml" -p hoist --example fake-curl -- "$@"

@@ -22,8 +22,36 @@ fn run(mut command: Command) -> (serde_json::Value, i32) {
 
 #[test]
 fn doctor_answers_its_findings_and_exits_0() {
-    let answer = run(binary(&["doctor"]));
+    let mut command = binary(&["doctor"]);
+    command
+        .env("TENCENTCLOUD_SECRET_ID", "standin-id")
+        .env("TENCENTCLOUD_SECRET_KEY", "standin-key");
+    let answer = run(command);
     assert_eq!(answer, (serde_json::json!({ "findings": [] }), 0));
+}
+
+#[test]
+fn doctor_names_missing_credentials_with_their_fix() {
+    let mut command = binary(&["doctor"]);
+    command
+        .env_remove("TENCENTCLOUD_SECRET_ID")
+        .env_remove("TENCENTCLOUD_SECRET_KEY");
+    let (answer, code) = run(command);
+    assert_eq!(code, 0);
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    assert!(
+        findings[0]["finding"]
+            .as_str()
+            .unwrap()
+            .contains("TENCENTCLOUD_SECRET_ID")
+    );
+    assert!(
+        findings[0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("optokens env")
+    );
 }
 
 #[test]

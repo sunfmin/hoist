@@ -1,0 +1,10 @@
+{
+  "tree": "bf335dea6422b2bea9c151f8b6a058b53fda252f+d1fba762150c532c",
+  "lines": 2223,
+  "serves": "hoist#2",
+  "considered": "hoist-core config.rs (its reader and checks), hoist-service's file read and write for init, agent-cli-runtime's ureq (not taken: no capability, and agent-cli reaches other systems through their CLIs), the official Tencent Cloud SDK (none maintained for Rust)",
+  "reviewer": "codex:01a240b8-09eb-7c90-b599-49187fe930a7:default",
+  "author": "claude-code:522fb585-fc7f-5fcb-83ae-8dde817753be:opus",
+  "cut": "In crates/hoist-core/src/cloud.rs, declare each API action once and derive its header spelling with stringify!, reuse Named::id and foreign_why to build the repeated foreign steps, and give Body::filter a limit argument so crates/hoist-service/src/tencent.rs can delete its duplicate filter builder while preserving VPC's string limit. In crates/hoist-service/src/lib.rs, share config loading, region selection, and credentials lookup between plan and apply, keeping their separate fault-handling loops. In crates/hoist-service/src/curl.rs and tencent.rs, share the subprocess code that pipes a secret to stdin and captures output, keeping each tool's diagnostics. In crates/hoist/examples/fake-curl.rs, share the select-and-envelope code across Describe handlers while preserving their filters and readiness transitions. In truefit.toml and tests/contract/real-ready, generate the repeated curl arguments and TC3 headers from one request template, keeping each case's endpoint, payload, and fault overrides.",
+  "answer": "Made every code cut: apis! macro with stringify!, foreign() step helper over Named::id, Body::filter(limit) used by tencent::describe, lib.rs ready() shared by plan and apply, curl::piped shared by curl and optokens, fake-curl listed() for every Describe. Not the truefit cases: truefit.toml is declarative TOML with no templating, and truefit runs each case as written, so a generator would add a build step and a second source of the cases; real-ready is one request, its own template."
+}

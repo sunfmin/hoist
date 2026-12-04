@@ -1,0 +1,30 @@
+#!/bin/sh
+# tc-shape <fake-curl|real-curl> <args>...: runs that curl, beside this
+# script, as hoist runs it (crates/hoist-service/src/curl.rs), its config
+# on stdin, and prints what hoist reads of the answer and no more: curl's
+# exit; then, of an exit 0, the HTTP status and, of a body that is
+# Tencent Cloud's JSON, its `Response` without its RequestId, an error as
+# its code's first part alone (`InvalidParameterValue` of
+# `InvalidParameterValue.Range`), every other value as its type, or as
+# the jq filter `$SHAPE` (a case's env) makes it.
+program="$(dirname "$0")/$1"
+shift
+if [ ! -x "$program" ]; then
+    echo "tc-shape: no $program" >&2
+    exit 2
+fi
+out=$("$program" "$@" 2>/dev/null)
+code=$?
+echo "exit $code"
+[ "$code" = 0 ] || exit 0
+status=$(printf '%s' "$out" | tail -n 1)
+body=$(printf '%s' "$out" | sed '$d')
+echo "status $status"
+case "$body" in
+"{"*) ;;
+*) exit 0 ;;
+esac
+printf '%s' "$body" | jq -S -c "
+    .Response | del(.RequestId)
+    | if .Error then {Error: {Code: (.Error.Code | split(\".\")[0])}}
+      else (${SHAPE:-walk(if type == \"object\" or type == \"array\" then . else type end)}) end"

@@ -15,6 +15,10 @@ pub const VERSION: u32 = 1;
 /// The longest name hoist takes, of a service or a region.
 pub const NAME_MAX: usize = 40;
 
+/// The longest name of a resource hoist makes, `<service>-<region>`: the
+/// cloud's limit on a scaling group's name, the shortest of them.
+pub const RESOURCE_NAME_MAX: usize = 55;
+
 /// The least storage, in GB, a Postgres is given.
 pub const STORAGE_MIN: u32 = 10;
 
@@ -149,6 +153,28 @@ pub struct Postgres {
     pub storage_gb: u32,
 }
 
+impl Postgres {
+    /// Its spec, `<cores>C<memory in GB>G`, as cores and GB: none when the
+    /// spec is not so.
+    pub fn size(&self) -> Option<(u32, u32)> {
+        let (cores, memory) = self.spec.strip_suffix('G')?.split_once('C')?;
+        Some((count(cores)?, count(memory)?))
+    }
+}
+
+/// `text` as a count from 1, digits alone.
+fn count(text: &str) -> Option<u32> {
+    if text.is_empty() || !text.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok().filter(|n| *n >= 1)
+}
+
+/// The name of every resource hoist makes for `region` of `service`.
+pub fn resource_name(service: &str, region: &str) -> String {
+    format!("{service}-{region}")
+}
+
 /// A region's object storage bucket.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -227,6 +253,7 @@ pub fn parse(text: &str) -> Result<Config, Vec<Fault>> {
     }
     let mut regions = Vec::new();
     for region in raw.region {
+        check_joined(&raw.service.name, &region.name, &mut faults);
         if let Some(region) = check_region(region, &regions, &mut faults) {
             regions.push(region);
         }
@@ -282,6 +309,20 @@ fn check_name(key: &str, name: &str, faults: &mut Vec<Fault>) {
         let message = format!("{key} \"{name}\" is not a name");
         let fix = format!(
             "make {key} lowercase letters, digits and `-`, a letter first, at most {NAME_MAX} characters"
+        );
+        faults.push(invalid(message, fix));
+    }
+}
+
+/// The resources' name, `<service>-<region>`, within the cloud's limit.
+fn check_joined(service: &str, region: &str, faults: &mut Vec<Fault>) {
+    let name = resource_name(service, region);
+    if name.len() > RESOURCE_NAME_MAX {
+        let message = format!(
+            "region \"{region}\": its resources' name \"{name}\" is longer than {RESOURCE_NAME_MAX}"
+        );
+        let fix = format!(
+            "shorten service.name or region.name: together, with the `-` between, at most {RESOURCE_NAME_MAX} characters"
         );
         faults.push(invalid(message, fix));
     }
@@ -346,6 +387,12 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
         let gb = raw.postgres.storage_gb;
         let message = format!("{at}: postgres.storage_gb {gb} is under {STORAGE_MIN}");
         let fix = format!("set postgres.storage_gb to {STORAGE_MIN} or more");
+        faults.push(invalid(message, fix));
+    }
+    if raw.postgres.size().is_none() {
+        let spec = &raw.postgres.spec;
+        let message = format!("{at}: postgres.spec \"{spec}\" is not `<cores>C<memory>G`");
+        let fix = String::from("write postgres.spec as cores and memory in GB, as `2C4G`");
         faults.push(invalid(message, fix));
     }
     for rule in &raw.ingress {
