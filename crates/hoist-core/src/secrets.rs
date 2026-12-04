@@ -8,7 +8,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::{BINARY, Fault, Refusal};
+use crate::config::invalid;
+use crate::{BINARY, Fault};
 
 /// The environment variable `plan`, `apply` and `secrets check` read the
 /// service account's token from: the account that reads the one vault the
@@ -54,21 +55,17 @@ impl Reference {
         if parts.iter().any(|part| part.is_empty()) {
             return None;
         }
-        match parts.as_slice() {
-            [vault, item, field] => Some(Reference {
-                vault: String::from(*vault),
-                item: String::from(*item),
-                section: None,
-                field: String::from(*field),
-            }),
-            [vault, item, section, field] => Some(Reference {
-                vault: String::from(*vault),
-                item: String::from(*item),
-                section: Some(String::from(*section)),
-                field: String::from(*field),
-            }),
-            _ => None,
-        }
+        let (vault, item, section, field) = match parts.as_slice() {
+            [vault, item, field] => (vault, item, None, field),
+            [vault, item, section, field] => (vault, item, Some(String::from(*section)), field),
+            _ => return None,
+        };
+        Some(Reference {
+            vault: String::from(*vault),
+            item: String::from(*item),
+            section,
+            field: String::from(*field),
+        })
     }
 }
 
@@ -120,14 +117,6 @@ pub fn check(env: &BTreeMap<String, String>, faults: &mut Vec<Fault>) {
             }
             Some(_) => {}
         }
-    }
-}
-
-fn invalid(message: String, fix: String) -> Fault {
-    Fault {
-        code: Refusal::Invalid,
-        message,
-        fix,
     }
 }
 

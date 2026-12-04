@@ -296,7 +296,7 @@ fn malformed(message: String) -> Fault {
     }
 }
 
-fn invalid(message: String, fix: String) -> Fault {
+pub(crate) fn invalid(message: String, fix: String) -> Fault {
     Fault {
         code: Refusal::Invalid,
         message,

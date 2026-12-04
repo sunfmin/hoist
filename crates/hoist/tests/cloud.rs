@@ -593,21 +593,11 @@ const TOKEN: &str = "ops_standin-token-never-shown";
 /// The startup script `CreateLaunchConfiguration` or
 /// `ModifyLaunchConfigurationAttributes` sent, decoded from base64.
 fn sent_script(write: &Value) -> String {
+    use base64::Engine;
     let text = write["body"]["UserData"].as_str().unwrap();
-    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut bits = 0u32;
-    let mut count = 0;
-    let mut bytes = Vec::new();
-    for c in text.bytes().filter(|c| *c != b'=') {
-        let value = alphabet.iter().position(|a| *a == c).unwrap() as u32;
-        bits = (bits << 6) | value;
-        count += 6;
-        if count >= 8 {
-            count -= 8;
-            bytes.push((bits >> count) as u8);
-            bits &= (1 << count) - 1;
-        }
-    }
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .unwrap();
     String::from_utf8(bytes).unwrap()
 }
 

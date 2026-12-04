@@ -19,6 +19,8 @@ flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05f
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
 # The help, at the agent-cli commit this skeleton was written from.
 agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "b8c6e383cf8abe04e570ba411a13acab77241823" }
+# The launch configuration's user data, which the cloud takes in base64.
+base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
 # 1Password through a service account, in-process: the secrets'
 # references read (docs/adr/0003). At the revision optokens and sesame use.

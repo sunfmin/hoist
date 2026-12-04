@@ -1,0 +1,10 @@
+{
+  "tree": "87a8c9d031b22042588bbe158b4549d2c34b46ad+b574f35a39cb50e3",
+  "lines": 498,
+  "serves": "hoist#3",
+  "considered": "config::invalid (now reused), Reference built once, bindings parsed once, the base64 crate in place of two hand-written codecs; opcore's Client instead of the op CLI",
+  "reviewer": "codex:01a240eb-9b79-7b90-9241-a8fd8c4f3337:default",
+  "author": "claude-code:12f724ad-4cbc-531e-9ace-be27b2c5f75a:opus",
+  "cut": "In crates/hoist-core/src/config.rs and crates/hoist-core/src/secrets.rs, reuse config::invalid and build Reference once after matching the three- or four-part path. In crates/hoist-service/src/secrets.rs, pass parsed bindings with their original reference text to read_all so prepare can drop its second split and parse and check_in can borrow the config entries. In Cargo.toml, crates/hoist-service/Cargo.toml, crates/hoist/Cargo.toml, crates/hoist-service/src/secrets.rs and crates/hoist/tests/cloud.rs, use the base64 crate’s STANDARD engine for padded encoding and test decoding and delete both handwritten codecs.",
+  "answer": "Made all three: secrets.rs uses config::invalid (now pub(crate)); Reference::parse builds one Reference after the match; read_all takes (name, text, Reference) bindings parsed once by prepare and check_in; base64 0.22 STANDARD encodes the user data and decodes it in the cloud test, both codecs deleted."
+}

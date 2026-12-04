@@ -6,6 +6,8 @@
 
 use std::{collections::BTreeMap, env, process::Command};
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+
 use hoist_core::{
     Answer, Fault, Refusal, VERSION, cloud,
     config::Config,
@@ -82,26 +84,28 @@ fn field(item: &opcore::Item, reference: &Reference) -> Option<String> {
         .map(|field| field.value.clone())
 }
 
+/// A variable, its reference as written, and the reference.
+type Binding<'a> = (&'a str, &'a str, Reference);
+
+/// `NAME=<reference>` pairs as bindings: none that does not read.
+fn bindings<'a>(pairs: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<Binding<'a>> {
+    pairs
+        .filter_map(|(name, text)| Some((name, text, Reference::parse(text)?)))
+        .collect()
+}
+
 /// Reads each binding's reference: each variable and its value, or a
 /// fault per reference the vault lacks (naming the variable and the
 /// reference) or cannot read.
-pub fn read_all(
-    bindings: &[(String, String)],
+fn read_all(
+    bindings: &[Binding],
     vault: &mut impl Vault,
 ) -> Result<Vec<(String, String)>, Vec<Fault>> {
     let mut read = Vec::new();
     let mut faults = Vec::new();
-    for (name, text) in bindings {
-        let Some(reference) = Reference::parse(text) else {
-            faults.push(Fault {
-                code: Refusal::Usage,
-                message: format!("{name}: \"{text}\" is not a 1Password reference"),
-                fix: String::from("write it as `op://<vault>/<item>/<field>`"),
-            });
-            continue;
-        };
-        match vault.read(&reference) {
-            Ok(Some(value)) => read.push((name.clone(), value)),
+    for (name, text, reference) in bindings {
+        match vault.read(reference) {
+            Ok(Some(value)) => read.push((String::from(*name), value)),
             Ok(None) => faults.push(Fault {
                 code: Refusal::Secret,
                 message: format!("{name}: {text} is not in 1Password"),
@@ -129,12 +133,11 @@ pub fn read_all(
 /// `hoist secrets check`, on `vault`: the variables whose reference is
 /// there, or a fault per one that is not; never a value.
 pub fn check_in(config: &Config, vault: &mut impl Vault) -> Answer {
-    let bindings: Vec<(String, String)> = config
-        .secrets
-        .env()
-        .iter()
-        .map(|(name, text)| (name.clone(), text.clone()))
-        .collect();
+    let env = config.secrets.env();
+    let bindings = bindings(
+        env.iter()
+            .map(|(name, text)| (name.as_str(), text.as_str())),
+    );
     match read_all(&bindings, vault) {
         Ok(read) => Answer::SecretsChecked {
             vault: secrets::vault(config.secrets.env()).unwrap_or_default(),
@@ -191,29 +194,7 @@ pub fn user_data(config: &Config) -> Result<String, Fault> {
         token: token.as_deref(),
         user_data_url: cloud::USER_DATA_URL,
     });
-    Ok(base64(script.as_bytes()))
-}
-
-/// `bytes` in base64, padded: as the cloud takes user data.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut text = String::new();
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            chunk.get(1).copied().unwrap_or(0),
-            chunk.get(2).copied().unwrap_or(0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for i in 0..4 {
-            if i <= chunk.len() {
-                text.push(char::from(ALPHABET[(n >> (18 - 6 * i)) as usize & 63]));
-            } else {
-                text.push('=');
-            }
-        }
-    }
-    text
+    Ok(STANDARD.encode(script))
 }
 
 /// `hoist secrets run`: reads each binding (`NAME=op://…`) and runs
@@ -236,26 +217,23 @@ pub fn run(token_url: Option<&str>, env: &[String], command: &[String]) -> Answe
 
 /// Each binding read, with the token from `token_url` or `HOIST_OP_TOKEN`.
 fn prepare(token_url: Option<&str>, env: &[String]) -> Result<Vec<(String, String)>, Vec<Fault>> {
-    let mut bindings = Vec::new();
-    for text in env {
-        match secrets::binding(text) {
-            Some((name, reference)) => bindings.push((name, reference)),
-            None => {
-                return Err(vec![Fault {
-                    code: Refusal::Usage,
-                    message: format!("--env \"{text}\" is not `NAME=op://<vault>/<item>/<field>`"),
-                    fix: String::from(
-                        "give each --env as a variable's name, `=`, and a 1Password reference",
-                    ),
-                }]);
-            }
-        }
+    let pairs: Vec<(&str, &str)> = env.iter().filter_map(|text| text.split_once('=')).collect();
+    let parsed = bindings(pairs.iter().copied());
+    let bad = env.iter().find(|text| secrets::binding(text).is_none());
+    if let Some(text) = bad {
+        return Err(vec![Fault {
+            code: Refusal::Usage,
+            message: format!("--env \"{text}\" is not `NAME=op://<vault>/<item>/<field>`"),
+            fix: String::from(
+                "give each --env as a variable's name, `=`, and a 1Password reference",
+            ),
+        }]);
     }
-    let Some((_, first)) = bindings.first() else {
+    let Some((_, _, first)) = parsed.first() else {
         return Ok(Vec::new());
     };
     let vault = first.vault.clone();
-    if let Some((name, _)) = bindings.iter().find(|(_, r)| r.vault != vault) {
+    if let Some((name, _, _)) = parsed.iter().find(|(_, _, r)| r.vault != vault) {
         return Err(vec![Fault {
             code: Refusal::Usage,
             message: format!("--env {name} names a vault other than {vault}"),
@@ -268,12 +246,7 @@ fn prepare(token_url: Option<&str>, env: &[String]) -> Result<Vec<(String, Strin
     }
     .map_err(|fault| vec![fault])?;
     let mut onepassword = OnePassword::sign_in(&token, &vault).map_err(|fault| vec![fault])?;
-    let texts: Vec<(String, String)> = env
-        .iter()
-        .filter_map(|text| text.split_once('='))
-        .map(|(name, text)| (String::from(name), String::from(text)))
-        .collect();
-    read_all(&texts, &mut onepassword)
+    read_all(&parsed, &mut onepassword)
 }
 
 /// The token in the startup script at `url`, the instance's user data.
@@ -388,7 +361,7 @@ mod tests {
                 Err(String::from("network unreachable"))
             }
         }
-        let bindings = vec![(String::from("A"), String::from("op://shop/a/b"))];
+        let bindings = bindings([("A", "op://shop/a/b")].into_iter());
         let faults = read_all(&bindings, &mut Down).unwrap_err();
         assert_eq!(faults[0].code, Refusal::Tool);
     }
@@ -422,14 +395,5 @@ mod tests {
         assert_eq!(read("op://v/apns/p8").as_deref(), Some("outside"));
         assert_eq!(read("op://v/apns/other/p8"), None);
         assert_eq!(read("op://v/apns/nothing"), None);
-    }
-
-    #[test]
-    fn base64_is_padded_as_the_cloud_takes_it() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
     }
 }
