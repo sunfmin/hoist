@@ -1,0 +1,29 @@
+{
+  "tip": "8d0d278ebcff7452fc59881ed6c03e0b6a66611a",
+  "from": "c4572559335e9e8bfc16b4d647355f268aab24cb",
+  "pool": 83,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:339:8: delete ! in check_region",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:296:8: delete ! in check_binary",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/init.rs:104:42: delete ! in quoted",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/lib.rs:93:5: replace write -> io::Result<()> with Ok(())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:30:5: replace template -> String with String::new()",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

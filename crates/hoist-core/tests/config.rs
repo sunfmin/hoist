@@ -192,6 +192,14 @@ fn a_port_of_0_and_a_bad_cidr_and_no_zones_are_invalid() {
 }
 
 #[test]
+fn a_cidr_of_prefix_0_to_32_is_valid() {
+    for from in ["0.0.0.0/0", "10.0.0.1/32"] {
+        let text = edited("from = \"10.0.0.0/8\"", &format!("from = \"{from}\""));
+        assert_eq!(codes(&text), [], "{from}");
+    }
+}
+
+#[test]
 fn a_repo_that_is_not_owner_slash_name_is_invalid() {
     for repo in ["shop", "/shop", "owner/", "a/b/c"] {
         let text = edited("repo = \"owner/shop\"", &format!("repo = \"{repo}\""));
