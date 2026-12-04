@@ -12,9 +12,18 @@ use serde::{Deserialize, Serialize};
 pub mod cloud;
 pub mod config;
 pub mod init;
+pub mod secrets;
 
 /// The binary's name, as its messages write it.
 pub const BINARY: &str = "hoist";
+
+/// The release this hoist is: the one `packaging/release.sh` stamps,
+/// `HOIST_RELEASE`, else Cargo.toml's version. `--version` says it, and the
+/// startup script installs it on each instance.
+pub const VERSION: &str = match option_env!("HOIST_RELEASE") {
+    Some(release) => release,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 agent_help::binary!(BINARY);
 
@@ -53,6 +62,18 @@ pub enum Request {
         region: Option<String>,
         dry_run: bool,
     },
+    /// `hoist secrets check`: sees that each reference of `[secrets.env]`
+    /// of `hoist.toml` in `dir` is in its vault.
+    SecretsCheck { dir: String },
+    /// `hoist secrets run`, on an instance: reads each binding's
+    /// reference (`NAME=op://…`) and runs `program` with them in its
+    /// environment, the token read from `token_url` (the instance's user
+    /// data) or else from `HOIST_OP_TOKEN`.
+    SecretsRun {
+        token_url: Option<String>,
+        env: Vec<String>,
+        program: Vec<String>,
+    },
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -77,6 +98,9 @@ pub enum Answer {
     Planned { plan: Vec<RegionPlan> },
     /// `apply`'s answer: each region's writes, and its steps after them.
     Applied { applied: Vec<RegionApplied> },
+    /// `secrets check`'s answer: the vault, and each variable whose
+    /// reference is in it; never a value.
+    SecretsChecked { vault: String, checked: Vec<String> },
     /// A refused command: what went wrong, every fault at once.
     Refused { error: String, faults: Vec<Fault> },
 }
@@ -148,6 +172,8 @@ pub enum Refusal {
     Tool,
     /// `apply` made its writes but the cloud did not settle within its rounds: run it again.
     Unsettled,
+    /// A reference of `[secrets.env]` is not in 1Password: the message names the variable and the reference, never a value.
+    Secret,
 }
 
 impl Refusal {
@@ -165,6 +191,7 @@ impl Refusal {
             Refusal::Cloud => ExitCode::new(10),
             Refusal::Tool => ExitCode::new(11),
             Refusal::Unsettled => ExitCode::new(12),
+            Refusal::Secret => ExitCode::new(13),
         }
     }
 }

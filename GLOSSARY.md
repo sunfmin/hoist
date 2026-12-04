@@ -10,3 +10,5 @@
 - **foreign**: a resource of hoist's name without hoist's tag: never changed, and nothing is made beside it.
 - **drain**: taking an instance out of the load balancer and waiting for its open requests to finish before it is stopped.
 - **rollback**: putting the release that ran before back on a region's instances, as an `apply` of that release.
+- **secret**: one variable of the service's environment, declared in `[secrets.env]` as a reference to a field in 1Password (`op://<vault>/<item>/<field>`); its value is read at each instance's start and given to the service's process alone.
+- **startup script**: what `apply` puts in the launch configuration's user data: at each boot it installs hoist and starts the service through `hoist secrets run`; it holds the service account's token, never a secret's value.

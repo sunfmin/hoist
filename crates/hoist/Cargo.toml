@@ -16,3 +16,6 @@ clap.workspace = true
 serde_json.workspace = true
 hoist-core = { path = "../hoist-core" }
 hoist-service = { path = "../hoist-service", optional = true }
+
+[dev-dependencies]
+base64.workspace = true

@@ -3,6 +3,7 @@
 //! in-process, and with `serve` a server calls it for a client.
 
 mod curl;
+mod secrets;
 mod tc3;
 mod tencent;
 
@@ -36,6 +37,15 @@ pub fn handle(request: Request) -> Answer {
             region,
             dry_run,
         } => apply(&dir, region.as_deref(), dry_run),
+        Request::SecretsCheck { dir } => match load(&dir) {
+            Ok(config) => secrets::check(&config),
+            Err(answer) => answer,
+        },
+        Request::SecretsRun {
+            token_url,
+            env,
+            program,
+        } => secrets::run(token_url.as_deref(), &env, &program),
     }
 }
 
@@ -75,7 +85,7 @@ fn credentials() -> Result<tencent::Credentials, hoist_core::Fault> {
 
 /// `hoist plan`: each region read and planned, changing nothing.
 fn plan(dir: &str, only: Option<&str>) -> Answer {
-    let (config, credentials) = match ready(dir, only) {
+    let (config, credentials, user_data) = match ready(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
@@ -83,7 +93,7 @@ fn plan(dir: &str, only: Option<&str>) -> Answer {
     let mut plan = Vec::new();
     let mut faults = Vec::new();
     for region in regions {
-        match tencent::plan(&config, region, &credentials) {
+        match tencent::plan(&config, region, &credentials, &user_data) {
             Ok(region) => plan.push(region),
             Err(fault) => faults.push(fault),
         }
@@ -112,7 +122,7 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
             refused => refused,
         };
     }
-    let (config, credentials) = match ready(dir, only) {
+    let (config, credentials, user_data) = match ready(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
@@ -120,7 +130,7 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
     let poll = tencent::poll(env::var(tencent::POLL).ok());
     let mut applied = Vec::new();
     for region in regions {
-        match tencent::apply(&config, region, &credentials, poll) {
+        match tencent::apply(&config, region, &credentials, &user_data, poll) {
             Ok(region) => applied.push(region),
             Err(fault) => return Answer::refused(vec![fault]),
         }
@@ -129,12 +139,15 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
 }
 
 /// What `plan` and `apply` need: the file, checked to hold `only` when it
-/// is given, and the credentials; or the answer refusing the command.
-fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
+/// is given, the credentials, and the launch configuration's user data
+/// (which needs the service account's token when the file names secrets);
+/// or the answer refusing the command.
+fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials, String), Answer> {
     let config = load(dir)?;
     tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
     let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
-    Ok((config, credentials))
+    let user_data = secrets::user_data(&config).map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok((config, credentials, user_data))
 }
 
 /// `hoist.toml` in `dir`, read and checked, or the answer refusing it.
@@ -213,4 +226,29 @@ fn write(path: &Path, text: &str) -> io::Result<()> {
     fs::rename(beside, path).inspect_err(|_| {
         let _ = fs::remove_file(beside);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A rename that fails (here, onto a directory that holds a file)
+    /// errs, and takes the file it wrote beside the path away with it.
+    #[test]
+    fn a_failed_write_leaves_nothing_beside_the_path() {
+        let dir = env::temp_dir().join(format!("hoist-service-write-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let path = dir.join("hoist.toml");
+        fs::create_dir_all(path.join("held")).unwrap();
+
+        assert!(write(&path, "service = \"x\"\n").is_err());
+
+        let mut left: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(left, ["hoist.toml"]);
+    }
 }

@@ -114,20 +114,14 @@ fn init_writes_a_file_check_reads() {
 }
 
 #[test]
-fn init_run_twice_changes_nothing_the_second_time() {
-    let dir = scratch("init-twice");
-    run(in_dir(&dir, &["init", "--service", "shop"]));
-    let (answer, code) = run(in_dir(&dir, &["init", "--service", "shop"]));
-    assert_eq!(code, 0);
-    assert_eq!(answer["changed"], false);
-    assert!(answer.get("undo").is_none(), "{answer}");
-}
-
-#[test]
-fn init_undo_restores_the_directory() {
-    let dir = scratch("init-undo");
+fn init_run_twice_changes_nothing_and_its_undo_restores_the_directory() {
+    let dir = scratch("init-twice-undo");
     let (answer, _) = run(in_dir(&dir, &["init", "--service", "shop"]));
     let undo = answer["undo"][0].as_str().unwrap();
+    let (again, code) = run(in_dir(&dir, &["init", "--service", "shop"]));
+    assert_eq!(code, 0, "second init: {again}");
+    assert_eq!(again["changed"], false, "second init: {again}");
+    assert!(again.get("undo").is_none(), "second init: {again}");
     let words = undo.split(' ').skip(1).collect::<Vec<_>>();
     assert_eq!(
         words,
@@ -262,4 +256,32 @@ fn no_help_text_holds_an_unfilled_constant() {
     let manual = String::from_utf8(output.stdout).unwrap();
     assert!(manual.contains("hoist.toml"));
     assert!(!manual.contains("{const:"), "{manual}");
+}
+
+#[test]
+fn secrets_run_with_no_secret_runs_the_command_in_its_place_without_the_token() {
+    let output = binary(&[
+        "secrets",
+        "run",
+        "--",
+        "/bin/sh",
+        "-c",
+        "echo \"token: ${HOIST_OP_TOKEN:-none}\"; exit 3",
+    ])
+    .env("HOIST_OP_TOKEN", "ops_standin")
+    .output()
+    .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap(), "token: none\n");
+    assert_eq!(output.status.code(), Some(3));
+}
+
+#[test]
+fn secrets_run_refuses_an_env_that_is_not_a_binding() {
+    let command = binary(&["secrets", "run", "--env", "db=postgres", "--", "/bin/true"]);
+    let (answer, code) = run(command);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("usage"), 2),
+        "{answer}"
+    );
 }

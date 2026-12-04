@@ -282,13 +282,14 @@ pub fn plan(
     config: &Config,
     region: &Region,
     credentials: &Credentials,
+    user_data: &str,
 ) -> Result<RegionPlan, Fault> {
     let client = Client {
         region,
         credentials,
     };
     let seen = see(&config.service, &client)?;
-    let planned = cloud::plan(&config.service, &config.binary, region, &seen);
+    let planned = cloud::plan(&config.service, &config.binary, region, &seen, user_data);
     Ok(RegionPlan {
         region: region.name.clone(),
         location: region.location.clone(),
@@ -302,6 +303,7 @@ pub fn apply(
     config: &Config,
     region: &Region,
     credentials: &Credentials,
+    user_data: &str,
     poll: Duration,
 ) -> Result<RegionApplied, Fault> {
     let client = Client {
@@ -312,7 +314,7 @@ pub fn apply(
     let mut writes: Vec<Write> = Vec::new();
     for _ in 0..ROUNDS {
         let seen = see(&config.service, &client).map_err(|fault| after(fault, &writes))?;
-        let planned = cloud::plan(&config.service, &config.binary, region, &seen);
+        let planned = cloud::plan(&config.service, &config.binary, region, &seen, user_data);
         match cloud::next(&planned, &taken) {
             Next::Done => {
                 return Ok(RegionApplied {
@@ -370,7 +372,7 @@ fn take(config: &Config, client: &Client, call: Call) -> Result<(), Fault> {
             mut body,
         } => {
             let password = cloud::password(&random()?);
-            let Secrets::Optokens { profile } = &config.secrets;
+            let Secrets::Optokens { profile, .. } = &config.secrets;
             keep(
                 profile,
                 &cloud::password_field(&client.region.name),

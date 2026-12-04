@@ -296,6 +296,40 @@ fn apply_makes_the_region_and_applied_again_writes_nothing() {
     assert_eq!(actions(&answer["plan"][0]), all("ok"));
 }
 
+/// ADR 0001: what is there is read from the cloud on every run, so an
+/// account emptied behind hoist's back is planned from nothing again, and
+/// hoist leaves nothing of its own beside the file.
+#[test]
+fn hoist_keeps_no_state_of_its_own() {
+    let account = Account::new("no-state");
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    let mut left: Vec<_> = std::fs::read_dir(&account.dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        // A build instrumented for coverage (slimfit's) writes its profile
+        // into the working directory, the account's: the build's, not hoist's.
+        .filter(|name| !name.ends_with(".profraw"))
+        .collect();
+    left.sort();
+    // The file, the stand-ins and what they keep: nothing of hoist's.
+    assert_eq!(
+        left,
+        [
+            "bin",
+            "curl.log",
+            "hoist.toml",
+            "optokens.log",
+            "state.json"
+        ]
+    );
+
+    std::fs::remove_file(account.dir.join("state.json")).unwrap();
+    let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(actions(&answer["plan"][0]), all("create"));
+}
+
 #[test]
 fn apply_dry_run_answers_the_plan_and_writes_nothing() {
     let account = Account::new("apply-dry-run");
@@ -583,6 +617,113 @@ fn a_region_not_in_the_file_is_refused_naming_those_that_are() {
             .as_str()
             .unwrap()
             .contains("intl, cn"),
+        "{answer}"
+    );
+}
+
+/// The token the tests give hoist: what no answer may show.
+const TOKEN: &str = "ops_standin-token-never-shown";
+
+/// The startup script `CreateLaunchConfiguration` or
+/// `ModifyLaunchConfigurationAttributes` sent, decoded from base64.
+fn sent_script(write: &Value) -> String {
+    use base64::Engine;
+    let text = write["body"]["UserData"].as_str().unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .unwrap();
+    String::from_utf8(bytes).unwrap()
+}
+
+#[test]
+fn apply_puts_the_startup_script_in_the_launch_configuration_and_never_shows_the_token() {
+    let account = Account::new("secrets");
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let env = [("HOIST_OP_TOKEN", TOKEN)];
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &env);
+    assert_eq!(code, 0, "{answer}");
+    assert!(!answer.to_string().contains(TOKEN), "{answer}");
+    let created = account
+        .writes()
+        .into_iter()
+        .find(|w| w["action"] == "CreateLaunchConfiguration")
+        .unwrap();
+    let script = sent_script(&created);
+    assert!(
+        script.contains(&format!("# hoist-token: {TOKEN}\n")),
+        "{script}"
+    );
+    assert!(
+        script.contains("\"--env=DATABASE_URL=op://shop/postgres/url\" -- /opt/shop/shop"),
+        "{script}"
+    );
+
+    // Planned again, it is as the file says; a new token is an update, shown
+    // only as fingerprints.
+    let (answer, _) = account.run(&["plan", "--region", "intl"], &env);
+    assert_eq!(actions(&answer["plan"][0]), all("ok"));
+    let rotated = [("HOIST_OP_TOKEN", "ops_rotated-token-never-shown")];
+    let (answer, _) = account.run(&["plan", "--region", "intl"], &rotated);
+    let configuration = step(&answer["plan"][0], "launch_configuration");
+    assert_eq!(configuration["action"], "update", "{answer}");
+    let change = &configuration["changes"][0];
+    assert_eq!(change["field"], "user_data");
+    assert!(
+        change["now"].as_str().unwrap().starts_with("fnv1a:"),
+        "{change}"
+    );
+    assert!(
+        change["want"].as_str().unwrap().starts_with("fnv1a:"),
+        "{change}"
+    );
+    assert!(!answer.to_string().contains("never-shown"), "{answer}");
+    account.forget();
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &rotated);
+    assert_eq!(code, 0, "{answer}");
+    assert!(!answer.to_string().contains("never-shown"), "{answer}");
+    let modified = &account.writes()[0];
+    assert_eq!(modified["action"], "ModifyLaunchConfigurationAttributes");
+    assert!(sent_script(modified).contains("# hoist-token: ops_rotated-token-never-shown\n"));
+}
+
+#[test]
+fn a_file_that_names_secrets_is_not_planned_without_the_token() {
+    let account = Account::new("secrets-token");
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let (answer, code) = account.run(&["plan"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("credentials"), 9),
+        "{answer}"
+    );
+    assert!(
+        answer["faults"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("HOIST_OP_TOKEN")
+    );
+    assert!(account.calls().is_empty());
+}
+
+#[test]
+fn secrets_check_needs_the_token_and_reads_nothing_without_it() {
+    let account = Account::new("secrets-check");
+    let (answer, code) = account.run(&["secrets", "check"], &[]);
+    assert_eq!((answer, code), (json!({ "vault": "", "checked": [] }), 0));
+    account.edit(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "DATABASE_URL = \"op://shop/postgres/url\"",
+    );
+    let (answer, code) = account.run(&["secrets", "check"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("credentials"), 9),
         "{answer}"
     );
 }

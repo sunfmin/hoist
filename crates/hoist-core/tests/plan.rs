@@ -21,7 +21,7 @@ fn tag(region: &str) -> Tag {
 /// The actions of the steps of `kind` the plan of `seen`, in `intl`, takes.
 fn actions(seen: &Seen, kind: Kind) -> Vec<Action> {
     let config = shop();
-    cloud::plan("shop", &config.binary, &config.regions[0], seen)
+    cloud::plan("shop", &config.binary, &config.regions[0], seen, "")
         .into_iter()
         .filter(|planned| planned.step.resource == kind)
         .map(|planned| planned.step.action)

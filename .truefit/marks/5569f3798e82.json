@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "hoist reads the file with the `toml` crate, not a reader of its own: TOML is no small format (agent-cli's rule is to own a small format's reader), and Flux still checks every function of hoist-core that decides from what it reads.",
+  "source": "docs/adr/0001-declarative-deploys.md:17",
+  "why": "context and a design choice: the owner's practice for all tools, and which reader hoist uses; neither is a behaviour a run of hoist could break"
+}
