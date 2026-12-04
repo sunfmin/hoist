@@ -695,3 +695,25 @@ fn unsettled(region: &str, what: &str) -> Fault {
         fix: String::from("run `hoist migrate` again"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_describe_s_limit_is_a_string_in_vpc_s_api_and_a_number_elsewhere() {
+        let limit = Body::text("100");
+        assert_eq!(
+            describe(Api::DescribeVpcs, "vpc-name", "shop-intl"),
+            Body::filter("vpc-name", "shop-intl", limit)
+        );
+        assert_eq!(
+            describe(
+                Api::DescribeAutoScalingGroups,
+                "auto-scaling-group-name",
+                "shop-intl"
+            ),
+            Body::filter("auto-scaling-group-name", "shop-intl", Body::Number(100))
+        );
+    }
+}
