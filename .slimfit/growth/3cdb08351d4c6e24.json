@@ -1,0 +1,10 @@
+{
+  "tree": "4e856bf015cdea7cf7c405ebf598a62c3b09cdb3+d1fba762150c532c",
+  "lines": 573,
+  "serves": "hoist#1",
+  "considered": "reusing the skeleton's Answer::usage/refused for every fault (done); a hand TOML reader instead of the toml crate (rejected, ADR 0001); folding init and check into one command (rejected: one writes, one only reads)",
+  "reviewer": "codex:01a24089-1391-7021-af40-fd4c97b3d83f:default",
+  "author": "claude-code:035c65c8-cace-55f8-8ba4-04d1b37e91a6:opus",
+  "cut": "In crates/hoist-core/src/init.rs, have the successful match arms select only the Step, then build Answer::Init once and derive changed and undo from that step. Pass the already-validated service name directly to the undo command and keep shell quoting for the directory. In crates/hoist-core/src/config.rs, check the first name byte separately and delete the mutable first-character flag. In check_region, use scaling? directly in the Region initializer and keep the fault-count guard.",
+  "answer": "made every cut as named: decide picks the Step, then builds Answer::Init once with changed and undo from it; the service goes unquoted into the undo line; is_name checks the first byte apart, no flag; scaling? sits in the Region initializer after the fault-count guard"
+}
