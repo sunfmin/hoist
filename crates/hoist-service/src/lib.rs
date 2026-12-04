@@ -161,12 +161,12 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
         return Answer::refused(vec![migrate::unconfigured()]);
     };
     let env = config.secrets.env();
+    // `[migrate]` names a secret, so the instance needs the token.
     let token = match secrets::token() {
-        Ok(token) => Some(token),
-        Err(fault) if !env.is_empty() => return Answer::refused(vec![fault]),
-        Err(_) => None,
+        Ok(token) => token,
+        Err(fault) => return Answer::refused(vec![fault]),
     };
-    let user_data = STANDARD.encode(migrate::user_data(&config.service, token.as_deref()));
+    let user_data = STANDARD.encode(migrate::user_data(&config.service, &token));
     let command = migrate::command(&migrate::Run {
         service: &config.service,
         binary: &config.binary,

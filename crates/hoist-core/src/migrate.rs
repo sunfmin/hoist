@@ -266,11 +266,8 @@ fn civil(days: u64) -> (u64, u64, u64) {
 /// The one-off instance's user data: a script that holds the service
 /// account's token, read back by `hoist secrets run --token-url`, and does
 /// nothing at boot.
-pub fn user_data(service: &str, token: Option<&str>) -> String {
-    let token = match token {
-        Some(token) => format!("{}{token}\n", secrets::TOKEN_LINE),
-        None => String::new(),
-    };
+pub fn user_data(service: &str, token: &str) -> String {
+    let token = format!("{}{token}\n", secrets::TOKEN_LINE);
     format!(
         "#!/bin/sh\n# The one-off instance `{BINARY} migrate` makes for {service}: it does\n# nothing at boot; `{BINARY} secrets run` reads the token here.\n{token}"
     )
