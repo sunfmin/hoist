@@ -30,7 +30,8 @@ use crate::{
 
 /// What a release rolls in one region.
 pub struct Release<'a> {
-    pub version: &'a str,
+    /// The release to roll on; none to roll back onto the one before.
+    pub version: Option<&'a str>,
     pub rollout: Rollout,
     pub script: &'a Script,
     pub poll: Duration,
@@ -286,66 +287,52 @@ fn drain(
             });
         }
     }
-    let body = Body::object(vec![
-        (
-            "AutoScalingGroupId",
-            Body::text(&fleet.group.auto_scaling_group_id),
-        ),
-        ("InstanceIds", Body::texts(&[id])),
-    ]);
-    client.call(Api::RemoveInstances, &body).map(drop)
+    remove(client, fleet, &[id])
 }
 
 /// The load balancer's 5xx ratio over the last `secs` seconds (at least a
 /// minute), from the cloud's monitor.
 fn measure(client: &Client, fleet: &Fleet, secs: u64) -> Result<Errors, Fault> {
     let now = now();
-    let mut sums = Vec::new();
-    for metric in release::METRICS {
-        let api = Api::GetMonitorData;
-        let response = client.call(api, &release::monitor(fleet, metric, now, secs))?;
-        let mut sum = None;
-        for point in response
-            .get("DataPoints")
-            .and_then(Value::as_array)
+    // The sum of a metric's points a minute, each whole and never negative:
+    // none when the monitor answered no point.
+    let sum = |metric| -> Result<Option<u64>, Fault> {
+        let body = release::monitor(fleet, metric, now, secs);
+        let response = client.call(Api::GetMonitorData, &body)?;
+        let points = response.get("DataPoints").and_then(Value::as_array);
+        let values = points
             .into_iter()
             .flatten()
-        {
-            for value in point
-                .get("Values")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
-                if let Some(value) = value.as_f64() {
-                    // Counts a minute: whole, never negative.
-                    let count = value.max(0.0).round() as u64;
-                    sum = Some(sum.unwrap_or(0u64).saturating_add(count));
-                }
-            }
-        }
-        sums.push(sum);
-    }
-    let pair = match sums.as_slice() {
-        [Some(errors), Some(requests)] => Some((*errors, *requests)),
-        [None, Some(requests)] => Some((0, *requests)),
-        _ => None,
+            .filter_map(|point| point.get("Values").and_then(Value::as_array))
+            .flatten()
+            .filter_map(Value::as_f64);
+        Ok(values.fold(None, |sum: Option<u64>, value| {
+            Some(
+                sum.unwrap_or(0)
+                    .saturating_add(value.max(0.0).round() as u64),
+            )
+        }))
+    };
+    let [errors, requests] = release::METRICS;
+    let pair = sum(requests)?.map(|requests| (0, requests));
+    let pair = match (sum(errors)?, pair) {
+        (Some(errors), Some((_, requests))) => Some((errors, requests)),
+        (_, pair) => pair,
     };
     Ok(release::errors(pair))
 }
 
-/// Removes `ids` from the group: instances that never served.
-fn remove(client: &Client, fleet: &Fleet, ids: &[String]) -> Result<(), Fault> {
+/// Removes `ids` from the group, which terminates them.
+fn remove(client: &Client, fleet: &Fleet, ids: &[&str]) -> Result<(), Fault> {
     if ids.is_empty() {
         return Ok(());
     }
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
     let body = Body::object(vec![
         (
             "AutoScalingGroupId",
             Body::text(&fleet.group.auto_scaling_group_id),
         ),
-        ("InstanceIds", Body::texts(&ids)),
+        ("InstanceIds", Body::texts(ids)),
     ]);
     client.call(Api::RemoveInstances, &body).map(drop)
 }
@@ -358,7 +345,7 @@ pub fn region(
     region: &Region,
     credentials: &Credentials,
     release: &Release,
-    migrate: impl FnOnce() -> Result<Option<Versions>, Vec<Fault>>,
+    migrate: impl FnOnce(&str) -> Result<Option<Versions>, Vec<Fault>>,
 ) -> Result<RegionReleased, Vec<Fault>> {
     let client = Client {
         region,
@@ -376,9 +363,12 @@ pub fn region(
     ) {
         return Err(vec![fault]);
     }
-    let migrated = migrate()?;
     let now = release::releases(fleet.configuration.instance_tags());
-    let version = release.version;
+    let version = match (release.version, now.previous.as_deref()) {
+        (Some(version), _) | (None, Some(version)) => version,
+        (None, None) => return Err(vec![release::no_previous(&region.name)]),
+    };
+    let migrated = migrate(version)?;
     let want = release::over(&now, version);
     let from = want.previous.clone();
     set(&client, config, &fleet, &want, release.script).map_err(one)?;
@@ -396,6 +386,7 @@ pub fn region(
         Err(Stopped::Check { failed, surplus }) => (failed, surplus),
     };
     let stuck = |why: String| vec![release::stuck(&region.name, version, &failed, &why)];
+    let surplus: Vec<&str> = surplus.iter().map(String::as_str).collect();
     remove(&client, &fleet, &surplus).map_err(|fault| stuck(fault.message))?;
     let Some(back) = from.as_deref() else {
         return Err(stuck(String::from("there is no release before it")));
@@ -418,24 +409,6 @@ pub fn region(
             again.said()
         ))),
     }
-}
-
-/// The release `rollback` puts back on `region`: the one before the
-/// current, as its launch configuration names it.
-pub fn previous(
-    config: &Config,
-    region: &Region,
-    credentials: &Credentials,
-) -> Result<String, Fault> {
-    let client = Client {
-        region,
-        credentials,
-    };
-    let seen = tencent::see(&config.service, &client)?;
-    let fleet = release::fleet(&config.service, region, &seen)?;
-    release::releases(fleet.configuration.instance_tags())
-        .previous
-        .ok_or_else(|| release::no_previous(&region.name))
 }
 
 /// `status` of one region: its releases and its instances.

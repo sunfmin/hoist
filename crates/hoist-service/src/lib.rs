@@ -239,23 +239,16 @@ fn run_release(
     let poll = tencent::poll(env::var(tencent::POLL).ok());
     let mut released = Vec::new();
     for region in tencent::regions(&config, only).unwrap_or_default() {
-        let version = match version {
-            Some(version) => String::from(version),
-            None => match rollout::previous(&config, region, &credentials) {
-                Ok(previous) => previous,
-                Err(fault) => return Answer::refused(vec![fault]),
-            },
-        };
         let release = rollout::Release {
-            version: &version,
+            version,
             rollout,
             script: &script,
             poll,
         };
-        let migrate = || match &prepared {
+        let migrate = |version: &str| match &prepared {
             Some((user_data, command)) => {
                 let migration = tencent::Migration {
-                    version: &version,
+                    version,
                     user_data,
                     command,
                     poll,
