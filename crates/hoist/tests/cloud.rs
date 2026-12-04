@@ -307,6 +307,9 @@ fn hoist_keeps_no_state_of_its_own() {
     let mut left: Vec<_> = std::fs::read_dir(&account.dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        // A build instrumented for coverage (slimfit's) writes its profile
+        // into the working directory, the account's: the build's, not hoist's.
+        .filter(|name| !name.ends_with(".profraw"))
         .collect();
     left.sort();
     // The file, the stand-ins and what they keep: nothing of hoist's.
