@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "agent-cli-runtime"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
+source = "git+https://github.com/sunfmin/agent-cli?rev=accfee4828a4e90c1dff612ba807762d889bf4d1#accfee4828a4e90c1dff612ba807762d889bf4d1"
 dependencies = [
  "agent-cli-runtime-pure",
  "schemars",
@@ -35,9 +35,9 @@ dependencies = [
 [[package]]
 name = "agent-cli-runtime-pure"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
+source = "git+https://github.com/sunfmin/agent-cli?rev=accfee4828a4e90c1dff612ba807762d889bf4d1#accfee4828a4e90c1dff612ba807762d889bf4d1"
 dependencies = [
- "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117)",
+ "agent-help",
  "flux-alloc",
  "flux-core",
 ]
@@ -45,20 +45,9 @@ dependencies = [
 [[package]]
 name = "agent-help"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
+source = "git+https://github.com/sunfmin/agent-cli?rev=accfee4828a4e90c1dff612ba807762d889bf4d1#accfee4828a4e90c1dff612ba807762d889bf4d1"
 dependencies = [
- "agent-help-derive 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117)",
- "clap",
- "flux-alloc",
- "flux-core",
-]
-
-[[package]]
-name = "agent-help"
-version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191#ba1d933722065f06b9ef9dc24ad0d7830893e191"
-dependencies = [
- "agent-help-derive 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
+ "agent-help-derive",
  "clap",
  "flux-alloc",
  "flux-core",
@@ -67,18 +56,7 @@ dependencies = [
 [[package]]
 name = "agent-help-derive"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=5a0774f83e5ac225c2b803baeca2381ddda1c117#5a0774f83e5ac225c2b803baeca2381ddda1c117"
-dependencies = [
- "heck",
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "agent-help-derive"
-version = "0.1.0"
-source = "git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191#ba1d933722065f06b9ef9dc24ad0d7830893e191"
+source = "git+https://github.com/sunfmin/agent-cli?rev=accfee4828a4e90c1dff612ba807762d889bf4d1#accfee4828a4e90c1dff612ba807762d889bf4d1"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -644,7 +622,7 @@ name = "hoist"
 version = "0.1.0"
 dependencies = [
  "agent-cli-runtime",
- "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
+ "agent-help",
  "base64 0.22.1",
  "clap",
  "hoist-core",
@@ -657,7 +635,7 @@ dependencies = [
 name = "hoist-core"
 version = "0.1.0"
 dependencies = [
- "agent-help 0.1.0 (git+https://github.com/sunfmin/agent-cli?rev=ba1d933722065f06b9ef9dc24ad0d7830893e191)",
+ "agent-help",
  "flux-alloc",
  "flux-core",
  "flux-rs",
