@@ -1,0 +1,22 @@
+{
+  "tree": "8d0d278ebcff7452fc59881ed6c03e0b6a66611a+3f458f2fa07f56a4",
+  "picker": "codex:01a2409d-1cd0-7312-ab57-f8b2989e5fe0:default",
+  "author": "claude-code:129595cb-b73b-5247-a295-35762aa560ee:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:384:15: replace > with >= in is_cidr",
+        "why": "The tests accept /8 and reject /33, leaving the valid /32 boundary unchecked.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/lib.rs:85:23: replace match guard error.kind() == io::ErrorKind::NotFound with true in read",
+        "why": "The tests cover missing files and readable files, so treating an existing file with invalid UTF-8 as missing could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 577
+}

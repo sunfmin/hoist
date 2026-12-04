@@ -204,6 +204,17 @@ fn check_of_a_file_that_does_not_read_is_malformed_and_exits_4() {
 }
 
 #[test]
+fn check_of_a_file_that_is_not_utf8_is_an_io_fault_and_exits_8() {
+    let dir = scratch("check-not-utf8");
+    std::fs::write(dir.join("hoist.toml"), [0xff, 0xfe, b'\n']).unwrap();
+    let (answer, code) = run(in_dir(&dir, &["check"]));
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("io"), 8)
+    );
+}
+
+#[test]
 fn check_names_every_broken_rule_and_exits_5() {
     let dir = scratch("check-invalid");
     let text = hoist_core::config::template("shop")
