@@ -1,0 +1,10 @@
+{
+  "tree": "ce4de9cd6ec31f2939ec8dd3b2de9009d228931e+d1fba762150c532c",
+  "lines": 941,
+  "serves": "hoist#5",
+  "considered": "reusing tencent::migrate's TAT wait (factored into tencent::invoke, shared by migrate and drain), the Account harness of tests/cloud.rs (release tests live beside it), Body::filter and the existing Describe helpers; deleting nothing of migrate or apply, which release builds on",
+  "reviewer": "codex:01a24157-d971-7763-b34b-e364604d872c:default",
+  "author": "claude-code:4209dd41-88b9-584f-843a-3cb232adfc4d:opus",
+  "cut": "In crates/hoist-service/src/rollout.rs, reuse one RemoveInstances helper taking borrowed IDs for both drain and failed-batch cleanup, and have measure read the two metric sums directly with one local reader instead of building and matching a vector. In crates/hoist-service/src/{lib,rollout}.rs, resolve the rollback target inside rollout::region from the launch configuration it already reads, then delete the separate previous lookup and its duplicate fleet discovery.",
+  "answer": "made all three: remove(client, fleet, &[&str]) serves drain and the surplus; measure sums each metric with one closure; Release.version is Option and rollout::region takes hoist-previous from the configuration it read, rollout::previous deleted (net -34 lines)"
+}

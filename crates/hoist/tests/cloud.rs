@@ -753,7 +753,7 @@ impl Account {
         std::fs::write(path, state.to_string()).unwrap();
     }
 
-    /// The state of each instance the stand-in made.
+    /// The state of each instance the stand-in made outside a scaling group.
     fn instances(&self, location: &str) -> Vec<String> {
         let text = std::fs::read_to_string(self.dir.join("state.json")).unwrap();
         let state: Value = serde_json::from_str(&text).unwrap();
@@ -762,6 +762,7 @@ impl Account {
             .cloned()
             .unwrap_or_default()
             .iter()
+            .filter(|instance| instance["AutoScalingGroupId"].is_null())
             .map(|instance| instance["InstanceState"].as_str().unwrap().to_owned())
             .collect()
     }
@@ -901,4 +902,290 @@ fn migrate_before_apply_or_without_migrate_makes_nothing() {
         (Some("usage"), 2),
         "{answer}"
     );
+}
+
+impl Account {
+    /// Edits the stand-in's state.
+    fn state(&self, edit: impl FnOnce(&mut Value)) {
+        let path = self.dir.join("state.json");
+        let mut state: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        edit(&mut state);
+        std::fs::write(path, state.to_string()).unwrap();
+    }
+
+    /// `hoist status` of region `intl`.
+    fn status(&self) -> Value {
+        let (answer, code) = self.run(&["status", "--region", "intl"], &[]);
+        assert_eq!(code, 0, "{answer}");
+        answer["status"][0].clone()
+    }
+
+    /// `hoist release <version>` of region `intl`, no bake, and `more`.
+    fn release(&self, version: &str, more: &[&str]) -> (Value, i32) {
+        let mut args = vec!["release", version, "--region", "intl", "--bake", "0"];
+        args.extend_from_slice(more);
+        self.run(&args, &[])
+    }
+}
+
+/// The template's account, its region `intl` made by `apply`; the calls
+/// logged so far forgotten.
+fn applied(test: &str) -> Account {
+    let account = Account::new(test);
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    account.forget();
+    account
+}
+
+/// Each instance of a status, as `release state healthy`.
+fn fleet(status: &Value) -> Vec<String> {
+    status["instances"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|instance| {
+            format!(
+                "{} {} {}",
+                instance["release"].as_str().unwrap_or("none"),
+                instance["state"].as_str().unwrap(),
+                instance["healthy"]
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing() {
+    let account = applied("release");
+    let (answer, code) = account.release("v1.4.0", &[]);
+    assert_eq!(code, 0, "{answer}");
+    let region = &answer["released"][0];
+    assert_eq!(
+        (&region["version"], &region["from"]),
+        (&json!("v1.4.0"), &Value::Null)
+    );
+    let batches = region["batches"].as_array().unwrap();
+    assert_eq!(batches.len(), 2, "{region}");
+    for batch in batches {
+        assert_eq!(batch["added"].as_array().unwrap().len(), 1, "{batch}");
+        assert_eq!(batch["removed"].as_array().unwrap().len(), 1, "{batch}");
+        // The TCP listener counts no HTTP answers: unmeasured, never passed.
+        assert_eq!(batch["errors"], json!({"check": "unmeasured"}));
+    }
+    let batch = [
+        "ScaleOutInstances",
+        "DeregisterTargets",
+        "RunCommand",
+        "RemoveInstances",
+    ];
+    let mut writes = vec!["ModifyLaunchConfigurationAttributes"];
+    writes.extend(batch);
+    writes.extend(batch);
+    assert_eq!(account.written(), writes);
+    let set = &account.writes()[0]["body"];
+    assert_eq!(
+        set["InstanceTags"],
+        json!([{"Key": "hoist", "Value": "shop/intl"}, {"Key": "hoist-release", "Value": "v1.4.0"}])
+    );
+    assert!(
+        decoded(&set["UserData"]).contains("/releases/download/v1.4.0/shop-x86_64"),
+        "the startup script fetches the release"
+    );
+    // Each old instance is out of the load balancer before its service is
+    // stopped, and stopped before it is removed.
+    let stop = &account.writes()[3]["body"];
+    assert!(decoded(&stop["Content"]).contains("systemctl stop shop.service"));
+    let status = account.status();
+    assert_eq!(
+        (&status["release"], &status["previous"]),
+        (&json!("v1.4.0"), &Value::Null)
+    );
+    assert_eq!(fleet(&status), ["v1.4.0 IN_SERVICE true"; 2]);
+
+    account.forget();
+    let (answer, code) = account.release("v1.4.0", &[]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(answer["released"][0]["batches"], json!([]));
+    // apply keeps the release the launch configuration names.
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(account.written(), Vec::<String>::new());
+}
+
+#[test]
+fn release_runs_the_migration_first() {
+    let account = migratable("release-migrate");
+    account.tat("{\"before\": 3, \"after\": 5}\n", 0);
+    let args = ["release", "v1.4.0", "--region", "intl", "--bake", "0"];
+    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        answer["released"][0]["migrated"],
+        json!({"before": 3, "after": 5})
+    );
+    let written = account.written();
+    assert_eq!(
+        written[..4],
+        [
+            "RunInstances",
+            "RunCommand",
+            "TerminateInstances",
+            "ModifyLaunchConfigurationAttributes"
+        ]
+    );
+}
+
+#[test]
+fn a_release_whose_instances_are_not_ready_in_time_is_rolled_back() {
+    let account = applied("release-unready");
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(code, 0, "{answer}");
+    account.state(|state| state["unready"] = json!(["v2"]));
+    account.forget();
+    let (answer, code) = account.release("v2", &["--ready-timeout", "0"]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("rolled_back"), 17),
+        "{answer}"
+    );
+    let message = answer["error"].as_str().unwrap();
+    assert!(
+        message.contains("did not pass the load balancer's check"),
+        "{message}"
+    );
+    assert!(message.contains("back on v1"), "{message}");
+    let status = account.status();
+    assert_eq!(
+        (&status["release"], &status["previous"]),
+        (&json!("v1"), &json!("v2"))
+    );
+    // The instance that never served is gone, and no old one was touched.
+    assert_eq!(fleet(&status), ["v1 IN_SERVICE true"; 2]);
+    assert_eq!(
+        account.written(),
+        [
+            "ModifyLaunchConfigurationAttributes",
+            "ScaleOutInstances",
+            "RemoveInstances",
+            "ModifyLaunchConfigurationAttributes"
+        ]
+    );
+}
+
+#[test]
+fn a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back() {
+    let account = applied("release-5xx");
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(code, 0, "{answer}");
+    // A layer-7 listener, whose 5xx the load balancer counts: 2.5%.
+    account.state(|state| {
+        state["regions"]["ap-singapore"]["listeners"][0]["Protocol"] = json!("HTTP");
+        state["monitor"] = json!({"ClbHttp5xx": [30, 20], "TotalReq": [1000, 1000]});
+    });
+    let (answer, code) = account.release("v2", &["--max-5xx", "5"]);
+    assert_eq!(code, 0, "{answer}");
+    assert_eq!(
+        answer["released"][0]["batches"][0]["errors"],
+        json!({"check": "measured", "errors": 50, "requests": 2000})
+    );
+
+    let (answer, code) = account.release("v3", &["--max-5xx", "1"]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("rolled_back"), 17),
+        "{answer}"
+    );
+    let message = answer["error"].as_str().unwrap();
+    assert!(
+        message.contains("50 5xx of 2000 requests, over 1%"),
+        "{message}"
+    );
+    let status = account.status();
+    assert_eq!(
+        (&status["release"], &status["previous"]),
+        (&json!("v2"), &json!("v3"))
+    );
+    assert_eq!(fleet(&status), ["v2 IN_SERVICE true"; 2]);
+}
+
+#[test]
+fn rollback_rolls_the_release_before_back_on() {
+    let account = applied("rollback");
+    for version in ["v1", "v2"] {
+        let (answer, code) = account.release(version, &[]);
+        assert_eq!(code, 0, "{answer}");
+    }
+    let args = ["rollback", "--region", "intl", "--bake", "0"];
+    let (answer, code) = account.run(&args, &[]);
+    assert_eq!(code, 0, "{answer}");
+    let region = &answer["released"][0];
+    assert_eq!(
+        (&region["version"], &region["from"]),
+        (&json!("v1"), &json!("v2"))
+    );
+    assert_eq!(region["batches"].as_array().unwrap().len(), 2);
+    let status = account.status();
+    assert_eq!(fleet(&status), ["v1 IN_SERVICE true"; 2]);
+    assert_eq!(status["previous"], "v2");
+}
+
+#[test]
+fn with_no_release_before_there_is_nothing_to_roll_back_to() {
+    let account = applied("rollback-none");
+    let (answer, code) = account.run(&["rollback", "--region", "intl"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("no_release"), 19),
+        "{answer}"
+    );
+    // The first release that fails has nothing to go back to.
+    account.state(|state| state["unready"] = json!(["v1"]));
+    let (answer, code) = account.release("v1", &["--ready-timeout", "0"]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("stuck"), 18),
+        "{answer}"
+    );
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("no release before it"),
+        "{answer}"
+    );
+    // The instance that never served is removed; the old ones run on.
+    assert_eq!(fleet(&account.status()), ["none IN_SERVICE false"; 2]);
+}
+
+#[test]
+fn release_before_apply_a_bad_version_or_a_batch_too_big_rolls_nothing() {
+    let account = Account::new("release-early");
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("cloud"), 10),
+        "{answer}"
+    );
+    assert!(
+        answer["faults"][0]["fix"]
+            .as_str()
+            .unwrap()
+            .contains("apply")
+    );
+    let account = applied("release-refused");
+    let (answer, code) = account.release("v1;rm", &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("usage"), 2)
+    );
+    // desired 2, max 6: room for a batch of 4, not 5.
+    let (answer, code) = account.release("v1", &["--batch", "5"]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("invalid"), 5),
+        "{answer}"
+    );
+    assert_eq!(account.written(), Vec::<String>::new());
 }

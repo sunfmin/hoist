@@ -13,6 +13,7 @@ pub mod cloud;
 pub mod config;
 pub mod init;
 pub mod migrate;
+pub mod release;
 pub mod secrets;
 
 /// The binary's name, as its messages write it.
@@ -87,6 +88,23 @@ pub enum Request {
     /// lock while `program` runs, the store's connection string in the
     /// environment variable `store`.
     MigrateRun { store: String, program: Vec<String> },
+    /// `hoist release`: migrates to release `version`, then rolls it onto
+    /// each region's instances (or `region`'s) as `rollout` says.
+    Release {
+        dir: String,
+        region: Option<String>,
+        version: String,
+        rollout: release::Rollout,
+    },
+    /// `hoist rollback`: rolls each region (or `region`) back onto the
+    /// release its launch configuration names before the current one.
+    Rollback {
+        dir: String,
+        region: Option<String>,
+        rollout: release::Rollout,
+    },
+    /// `hoist status`: each region's release, and its instances.
+    Status { dir: String, region: Option<String> },
 }
 
 /// What a command answers: the one JSON object it prints.
@@ -118,6 +136,12 @@ pub enum Answer {
     Migrated { migrated: Vec<RegionMigrated> },
     /// `migrate run`'s answer: the store's version before and after.
     Versions(migrate::Versions),
+    /// `release`'s and `rollback`'s answer: each region's batches.
+    Released {
+        released: Vec<release::RegionReleased>,
+    },
+    /// `status`'s answer: each region's release and instances.
+    Status { status: Vec<release::RegionStatus> },
     /// A refused command: what went wrong, every fault at once.
     Refused { error: String, faults: Vec<Fault> },
 }
@@ -208,6 +232,12 @@ pub enum Refusal {
     Migration,
     /// The store could not be reached or read: the message says what Postgres answered.
     Store,
+    /// A release stopped on a check (a new instance not ready in time, or the load balancer's 5xx ratio over its bound), and the region is back on the release before.
+    RolledBack,
+    /// A release stopped on a check, and the region could not be put back: there was no release before, or the roll back failed. The message says what runs.
+    Stuck,
+    /// `rollback` found no release before the current one to go back to.
+    NoRelease,
 }
 
 impl Refusal {
@@ -229,6 +259,9 @@ impl Refusal {
             Refusal::Locked => ExitCode::new(14),
             Refusal::Migration => ExitCode::new(15),
             Refusal::Store => ExitCode::new(16),
+            Refusal::RolledBack => ExitCode::new(17),
+            Refusal::Stuck => ExitCode::new(18),
+            Refusal::NoRelease => ExitCode::new(19),
         }
     }
 }

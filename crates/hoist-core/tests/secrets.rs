@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use hoist_core::{
     Refusal,
-    config::{self, Secrets},
+    config::{self, Binary, Secrets},
     secrets::{self, Boot, Reference},
 };
 
@@ -107,6 +107,8 @@ fn the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run(
         env: &env,
         token: Some("ops_standin-token"),
         user_data_url: "http://metadata.example/user-data",
+        binary: &binary(),
+        release: None,
     });
     assert!(script.starts_with("#!/bin/sh\n"), "{script}");
     assert!(
@@ -143,12 +145,67 @@ fn with_no_secret_the_script_holds_no_token_and_reads_no_vault() {
         env: &none,
         token: None,
         user_data_url: "http://metadata.example/user-data",
+        binary: &binary(),
+        release: None,
     });
     assert_eq!(secrets::token_in(&script), None);
     assert!(!script.contains("--token-url"), "{script}");
     assert!(
         script.contains("\nExecStart=/usr/local/bin/hoist secrets run -- /opt/shop/shop\n"),
         "{script}"
+    );
+}
+
+/// The binary of `shop`, from its GitHub releases.
+fn binary() -> Binary {
+    Binary::GithubRelease {
+        repo: String::from("owner/shop"),
+        asset: String::from("shop-x86_64-unknown-linux-gnu.tar.gz"),
+        port: 8080,
+    }
+}
+
+#[test]
+fn the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bound() {
+    let none = BTreeMap::new();
+    let boot = |release| {
+        secrets::script(&Boot {
+            service: "shop",
+            version: "0.2.0",
+            env: &none,
+            token: None,
+            user_data_url: "http://metadata.example/user-data",
+            binary: &binary(),
+            release,
+        })
+    };
+    let script = boot(Some("v1.4.0"));
+    assert!(
+        script.contains("if [ \"$(cat /opt/shop/release 2>/dev/null)\" != \"v1.4.0\" ]; then\n"),
+        "{script}"
+    );
+    assert!(
+        script.contains(
+            "curl -fsSL --retry 5 \"https://github.com/owner/shop/releases/download/v1.4.0/shop-x86_64-unknown-linux-gnu.tar.gz\" | tar -xz -C /opt/shop shop\n"
+        ),
+        "{script}"
+    );
+    assert!(
+        script.contains("echo v1.4.0 >/opt/shop/release\n"),
+        "{script}"
+    );
+    assert!(
+        script.contains(&format!(
+            "\nKillSignal=SIGTERM\nTimeoutStopSec={}\n",
+            hoist_core::release::STOP_SECS
+        )),
+        "{script}"
+    );
+    // Before any release it fetches nothing.
+    assert!(
+        !boot(None).contains("releases/download/v"),
+        "{}",
+        boot(None)
     );
 }
 

@@ -15,11 +15,12 @@ use hoist_core::{
     cloud::{self, Api, Body, Bucket, Call, Next, Seen, Step},
     config::{self, Config, Region, Secrets},
     migrate::{self, OneOff, Versions},
+    release,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::{curl, tc3};
+use crate::{curl, secrets::Script, tc3};
 
 /// The environment variable that sets how long `apply` waits, in
 /// milliseconds, before it reads a region again while a resource is being
@@ -30,7 +31,7 @@ pub const POLL: &str = "HOIST_POLL_MS";
 const POLL_DEFAULT: u64 = 5000;
 
 /// The most reads of a region one `apply` makes before it gives up.
-const ROUNDS: usize = 120;
+pub(crate) const ROUNDS: usize = 120;
 
 /// The cloud's credentials, from the environment.
 pub struct Credentials {
@@ -39,15 +40,15 @@ pub struct Credentials {
 }
 
 /// One region's calls: its cloud, its location, and the credentials.
-struct Client<'a> {
-    region: &'a Region,
-    credentials: &'a Credentials,
+pub(crate) struct Client<'a> {
+    pub region: &'a Region,
+    pub credentials: &'a Credentials,
 }
 
 impl Client<'_> {
     /// Calls `api` with `body`: its `Response`, or the fault of the cloud's
     /// refusal or of curl's failure.
-    fn call(&self, api: Api, body: &Body) -> Result<Value, Fault> {
+    pub(crate) fn call(&self, api: Api, body: &Body) -> Result<Value, Fault> {
         let payload = serde_json::to_string(body).map_err(|error| tool(error.to_string()))?;
         let host = cloud::api_host(self.region.cloud, api.service());
         let timestamp = SystemTime::now()
@@ -102,7 +103,7 @@ impl Client<'_> {
     }
 
     /// Calls `api` with `body` and reads its `field`, a list of `T`.
-    fn list<T: DeserializeOwned>(
+    pub(crate) fn list<T: DeserializeOwned>(
         &self,
         api: Api,
         body: &Body,
@@ -173,7 +174,7 @@ impl Client<'_> {
 }
 
 /// `value`, as the `T` `api` answers.
-fn read<T: DeserializeOwned>(api: Api, value: Value) -> Result<T, Fault> {
+pub(crate) fn read<T: DeserializeOwned>(api: Api, value: Value) -> Result<T, Fault> {
     serde_json::from_value(value).map_err(|error| {
         tool(format!(
             "{} answered what hoist cannot read: {error}",
@@ -183,7 +184,7 @@ fn read<T: DeserializeOwned>(api: Api, value: Value) -> Result<T, Fault> {
 }
 
 /// The fault of a program hoist runs.
-fn tool(message: String) -> Fault {
+pub(crate) fn tool(message: String) -> Fault {
     Fault {
         code: Refusal::Tool,
         message,
@@ -206,7 +207,7 @@ fn describe(api: Api, filter: &str, value: &str) -> Body {
 }
 
 /// Reads what the cloud holds of `region` of `service`.
-fn see(service: &str, client: &Client) -> Result<Seen, Fault> {
+pub(crate) fn see(service: &str, client: &Client) -> Result<Seen, Fault> {
     let region = client.region;
     let name = config::resource_name(service, &region.name);
     let tag = cloud::tag_value(service, &region.name);
@@ -279,19 +280,28 @@ fn steps(planned: &[cloud::Planned]) -> Vec<Step> {
     planned.iter().map(|item| item.step.clone()).collect()
 }
 
+/// The plan of `region` from what was read of it: its startup script
+/// starts the release its launch configuration names, so `apply` keeps
+/// what `release` rolled out.
+fn planned(config: &Config, region: &Region, seen: &Seen, script: &Script) -> Vec<cloud::Planned> {
+    let running = release::running(&config.service, region, seen);
+    let user_data = script.of(running.current.as_deref());
+    cloud::plan(&config.service, &config.binary, region, seen, &user_data)
+}
+
 /// `plan` of one region.
 pub fn plan(
     config: &Config,
     region: &Region,
     credentials: &Credentials,
-    user_data: &str,
+    script: &Script,
 ) -> Result<RegionPlan, Fault> {
     let client = Client {
         region,
         credentials,
     };
     let seen = see(&config.service, &client)?;
-    let planned = cloud::plan(&config.service, &config.binary, region, &seen, user_data);
+    let planned = planned(config, region, &seen, script);
     Ok(RegionPlan {
         region: region.name.clone(),
         location: region.location.clone(),
@@ -305,7 +315,7 @@ pub fn apply(
     config: &Config,
     region: &Region,
     credentials: &Credentials,
-    user_data: &str,
+    script: &Script,
     poll: Duration,
 ) -> Result<RegionApplied, Fault> {
     let client = Client {
@@ -316,7 +326,7 @@ pub fn apply(
     let mut writes: Vec<Write> = Vec::new();
     for _ in 0..ROUNDS {
         let seen = see(&config.service, &client).map_err(|fault| after(fault, &writes))?;
-        let planned = cloud::plan(&config.service, &config.binary, region, &seen, user_data);
+        let planned = planned(config, region, &seen, script);
         match cloud::next(&planned, &taken) {
             Next::Done => {
                 return Ok(RegionApplied {
@@ -606,15 +616,47 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
             return Err(vec![rounds(what)]);
         }
     }
+    let ran =
+        invoke(client, id, migration.command, migrate::TIMEOUT_SECS, poll).map_err(|f| vec![f])?;
+    let Some(ran) = ran else {
+        return Err(vec![rounds("the migration did not end")]);
+    };
+    let last = ran
+        .printed
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .and_then(|line| serde_json::from_str(line).ok());
+    migrate::answered(last, &ran.printed, &ran.ended)
+}
+
+/// What a command run through the automation agent did: what it printed,
+/// how it ended, and its exit code.
+pub(crate) struct Ran {
+    pub printed: String,
+    pub ended: String,
+    pub exit: i64,
+}
+
+/// Runs `script` as root on instance `id` through its automation agent,
+/// stopped after `timeout` seconds, and waits for its end: none when it
+/// did not end within the reads hoist makes.
+pub(crate) fn invoke(
+    client: &Client,
+    id: &str,
+    script: &str,
+    timeout: u64,
+    poll: Duration,
+) -> Result<Option<Ran>, Fault> {
     let body = Body::object(vec![
-        ("Content", Body::Text(STANDARD.encode(migration.command))),
+        ("Content", Body::Text(STANDARD.encode(script))),
         ("InstanceIds", Body::texts(&[id])),
         ("CommandType", Body::text("SHELL")),
-        ("Timeout", Body::Number(migrate::TIMEOUT_SECS)),
+        ("Timeout", Body::Number(timeout)),
         ("Username", Body::text("root")),
         ("WorkingDirectory", Body::text("/root")),
     ]);
-    let invoked = client.call(Api::RunCommand, &body).map_err(|f| vec![f])?;
+    let invoked = client.call(Api::RunCommand, &body)?;
     let invocation = invoked
         .get("InvocationId")
         .and_then(Value::as_str)
@@ -630,10 +672,10 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
         ),
         ("HideOutput", Body::Flag(false)),
     ]);
-    let most = migrate::TIMEOUT_SECS * 1000 / u64::try_from(poll.as_millis()).unwrap_or(1).max(1);
+    let most = timeout * 1000 / u64::try_from(poll.as_millis()).unwrap_or(1).max(1);
     for _ in 0..(most + ROUNDS as u64) {
         let api = Api::DescribeInvocationTasks;
-        let response = client.call(api, &tasks).map_err(|f| vec![f])?;
+        let response = client.call(api, &tasks)?;
         let task: Option<Task> = read(
             api,
             response
@@ -641,8 +683,7 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
                 .and_then(|set| set.get(0))
                 .cloned()
                 .unwrap_or(Value::Null),
-        )
-        .map_err(|f| vec![f])?;
+        )?;
         let Some(task) = task.filter(|task| !RUNNING.contains(&task.task_status.as_str())) else {
             thread::sleep(poll);
             continue;
@@ -655,14 +696,13 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
             "ended {}, exit {}",
             task.task_status, task.task_result.exit_code
         );
-        let last = printed
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .and_then(|line| serde_json::from_str(line).ok());
-        return migrate::answered(last, &printed, &ended);
+        return Ok(Some(Ran {
+            printed,
+            ended,
+            exit: task.task_result.exit_code,
+        }));
     }
-    Err(vec![rounds("the migration did not end")])
+    Ok(None)
 }
 
 /// The statuses of an invocation's task that are not its end.

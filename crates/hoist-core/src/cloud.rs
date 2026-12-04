@@ -196,6 +196,17 @@ pub struct LaunchConfiguration {
     pub user_data: Option<String>,
     #[serde(default)]
     pub tags: Option<Vec<Tag>>,
+    /// The tags it puts on each instance it starts: the release's among
+    /// them (`crate::release`).
+    #[serde(default)]
+    pub instance_tags: Option<Vec<Tag>>,
+}
+
+impl LaunchConfiguration {
+    /// The tags it puts on each instance it starts.
+    pub fn instance_tags(&self) -> &[Tag] {
+        list(&self.instance_tags)
+    }
 }
 
 /// A CLB instance, as `DescribeLoadBalancers` answers it.
@@ -564,6 +575,12 @@ apis!(
     DescribeAutomationAgentStatus,
     RunCommand,
     DescribeInvocationTasks,
+    DescribeAutoScalingInstances,
+    ScaleOutInstances,
+    RemoveInstances,
+    DescribeTargetHealth,
+    DeregisterTargets,
+    GetMonitorData,
 );
 
 impl Api {
@@ -584,18 +601,24 @@ impl Api {
             | Api::CreateLaunchConfiguration
             | Api::ModifyLaunchConfigurationAttributes
             | Api::CreateAutoScalingGroup
-            | Api::ModifyAutoScalingGroup => "as",
+            | Api::ModifyAutoScalingGroup
+            | Api::DescribeAutoScalingInstances
+            | Api::ScaleOutInstances
+            | Api::RemoveInstances => "as",
             Api::DescribeLoadBalancers
             | Api::DescribeListeners
             | Api::CreateLoadBalancer
             | Api::CreateListener
-            | Api::ModifyListener => "clb",
+            | Api::ModifyListener
+            | Api::DescribeTargetHealth
+            | Api::DeregisterTargets => "clb",
             Api::DescribeDBInstances | Api::DescribeClasses | Api::CreateInstances => "postgres",
             Api::GetUserAppId => "cam",
             Api::RunInstances | Api::DescribeInstances | Api::TerminateInstances => "cvm",
             Api::DescribeAutomationAgentStatus | Api::RunCommand | Api::DescribeInvocationTasks => {
                 "tat"
             }
+            Api::GetMonitorData => "monitor",
         }
     }
 
@@ -606,6 +629,7 @@ impl Api {
             "clb" => "2018-03-17",
             "cam" => "2019-01-16",
             "tat" => "2020-10-28",
+            "monitor" => "2018-07-24",
             _ => "2017-03-12",
         }
     }

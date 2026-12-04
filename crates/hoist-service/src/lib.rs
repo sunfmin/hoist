@@ -4,6 +4,7 @@
 
 mod curl;
 mod migrate_run;
+mod rollout;
 mod secrets;
 mod tc3;
 mod tencent;
@@ -20,7 +21,7 @@ use hoist_core::{
     Answer, Finding, Request, VERSION, cloud,
     config::{self, Config},
     init::{self, Init, Step},
-    migrate,
+    migrate, release,
 };
 
 /// Answers `request`: the one function every command runs through.
@@ -55,6 +56,18 @@ pub fn handle(request: Request) -> Answer {
             region,
             version,
         } => run_migrate(&dir, region.as_deref(), &version),
+        Request::Release {
+            dir,
+            region,
+            version,
+            rollout,
+        } => run_release(&dir, region.as_deref(), Some(&version), rollout),
+        Request::Rollback {
+            dir,
+            region,
+            rollout,
+        } => run_release(&dir, region.as_deref(), None, rollout),
+        Request::Status { dir, region } => status(&dir, region.as_deref()),
     }
 }
 
@@ -157,24 +170,11 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
-    let Some(migration) = &config.migrate else {
-        return Answer::refused(vec![migrate::unconfigured()]);
-    };
-    let env = config.secrets.env();
-    // `[migrate]` names a secret, so the instance needs the token.
-    let token = match secrets::token() {
-        Ok(token) => token,
+    let (user_data, command) = match migration(&config, version) {
+        Ok(Some(prepared)) => prepared,
+        Ok(None) => return Answer::refused(vec![migrate::unconfigured()]),
         Err(fault) => return Answer::refused(vec![fault]),
     };
-    let user_data = STANDARD.encode(migrate::user_data(&config.service, &token));
-    let command = migrate::command(&migrate::Run {
-        service: &config.service,
-        binary: &config.binary,
-        migrate: migration,
-        env,
-        version,
-        hoist: VERSION,
-    });
     let migration = tencent::Migration {
         version,
         user_data: &user_data,
@@ -191,6 +191,101 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
     Answer::Migrated { migrated }
 }
 
+/// What release `version`'s migration runs from: the one-off instance's
+/// user data, in base64, and its command; none when the file has no
+/// `[migrate]`.
+fn migration(
+    config: &Config,
+    version: &str,
+) -> Result<Option<(String, String)>, hoist_core::Fault> {
+    let Some(migration) = &config.migrate else {
+        return Ok(None);
+    };
+    // A migration's store is a secret, so the instance needs the token.
+    let token = secrets::token()?;
+    let user_data = STANDARD.encode(migrate::user_data(&config.service, &token));
+    let command = migrate::command(&migrate::Run {
+        service: &config.service,
+        binary: &config.binary,
+        migrate: migration,
+        env: config.secrets.env(),
+        version,
+        hoist: VERSION,
+    });
+    Ok(Some((user_data, command)))
+}
+
+/// `hoist release` of `version` (its migration first, when the file has
+/// `[migrate]`), or with none `hoist rollback`: each region in turn,
+/// stopping at the first refused.
+fn run_release(
+    dir: &str,
+    only: Option<&str>,
+    version: Option<&str>,
+    rollout: release::Rollout,
+) -> Answer {
+    if let Some(version) = version.filter(|version| !migrate::is_version(version)) {
+        return Answer::refused(vec![migrate::bad_version(version)]);
+    }
+    let (config, credentials, script) = match ready(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let prepared = match version.map(|version| migration(&config, version)) {
+        Some(Ok(prepared)) => prepared,
+        Some(Err(fault)) => return Answer::refused(vec![fault]),
+        None => None,
+    };
+    let poll = tencent::poll(env::var(tencent::POLL).ok());
+    let mut released = Vec::new();
+    for region in tencent::regions(&config, only).unwrap_or_default() {
+        let release = rollout::Release {
+            version,
+            rollout,
+            script: &script,
+            poll,
+        };
+        let migrate = |version: &str| match &prepared {
+            Some((user_data, command)) => {
+                let migration = tencent::Migration {
+                    version,
+                    user_data,
+                    command,
+                    poll,
+                };
+                tencent::migrate(&config, region, &credentials, &migration)
+                    .map(|migrated| Some(migrated.versions))
+            }
+            None => Ok(None),
+        };
+        match rollout::region(&config, region, &credentials, &release, migrate) {
+            Ok(region) => released.push(region),
+            Err(faults) => return Answer::refused(faults),
+        }
+    }
+    Answer::Released { released }
+}
+
+/// `hoist status`: each region's release and instances, reading only.
+fn status(dir: &str, only: Option<&str>) -> Answer {
+    let (config, credentials) = match reachable(dir, only) {
+        Ok(ready) => ready,
+        Err(answer) => return answer,
+    };
+    let mut status = Vec::new();
+    let mut faults = Vec::new();
+    for region in tencent::regions(&config, only).unwrap_or_default() {
+        match rollout::status(&config, region, &credentials) {
+            Ok(region) => status.push(region),
+            Err(fault) => faults.push(fault),
+        }
+    }
+    if !faults.is_empty() {
+        return Answer::refused(faults);
+    }
+    Answer::Status { status }
+}
+
 /// The file, checked to hold `only` when it is given, and the cloud's
 /// credentials; or the answer refusing the command.
 fn reachable(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
@@ -201,10 +296,14 @@ fn reachable(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credenti
 }
 
 /// What `plan` and `apply` need: the file, checked to hold `only` when it
-/// is given, the credentials, and the launch configuration's user data
-/// (which needs the service account's token when the file names secrets);
+/// is given, the credentials, and what the launch configuration's user data
+/// is written from (which needs the service account's token when the file
+/// names secrets);
 /// or the answer refusing the command.
-fn ready(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials, String), Answer> {
+fn ready(
+    dir: &str,
+    only: Option<&str>,
+) -> Result<(Config, tencent::Credentials, secrets::Script), Answer> {
     let (config, credentials) = reachable(dir, only)?;
     let user_data = secrets::user_data(&config).map_err(|fault| Answer::refused(vec![fault]))?;
     Ok((config, credentials, user_data))

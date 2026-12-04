@@ -181,20 +181,38 @@ pub fn token() -> Result<String, Fault> {
     }
 }
 
-/// The launch configuration's user data: the startup script of `config`'s
-/// service, holding the token when `[secrets.env]` names any secret, in
-/// base64.
-pub fn user_data(config: &Config) -> Result<String, Fault> {
+/// What the launch configuration's user data is written from: the
+/// startup script of `config`'s service, holding the token when
+/// `[secrets.env]` names any secret.
+pub fn user_data(config: &Config) -> Result<Script, Fault> {
     let env = config.secrets.env();
     let token = if env.is_empty() { None } else { Some(token()?) };
-    let script = secrets::script(&Boot {
-        service: &config.service,
-        version: VERSION,
-        env,
-        token: token.as_deref(),
-        user_data_url: cloud::USER_DATA_URL,
-    });
-    Ok(STANDARD.encode(script))
+    Ok(Script {
+        config: config.clone(),
+        token,
+    })
+}
+
+/// What the startup script of a service is written from, but its release.
+pub struct Script {
+    config: Config,
+    token: Option<String>,
+}
+
+impl Script {
+    /// The launch configuration's user data, in base64, starting `release`.
+    pub fn of(&self, release: Option<&str>) -> String {
+        let script = secrets::script(&Boot {
+            service: &self.config.service,
+            version: VERSION,
+            env: self.config.secrets.env(),
+            token: self.token.as_deref(),
+            user_data_url: cloud::USER_DATA_URL,
+            binary: &self.config.binary,
+            release,
+        });
+        STANDARD.encode(script)
+    }
 }
 
 /// `hoist secrets run`: reads each binding (`NAME=op://…`) and runs
