@@ -1,21 +1,29 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 3477,
-      "test_lines": 2412,
-      "tests": 86,
+      "prod_lines": 4154,
+      "test_lines": 3031,
+      "tests": 99,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 1119,
+      "covered_lines": 2501,
       "uncovered_lines": 11
     }
   },
-  "loosened": [],
+  "loosened": [
+    {
+      "suite": "rust",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "tencent.rs:633 (* to + in on_instance's polling budget): either budget is at least 3,600 reads, so only a task still running past ~3,720 reads tells them apart; through the curl stand-in, one process per read, no such test is fast"
+    }
+  ],
   "kept": [],
   "measured": {
     "rust": {
-      "uncovered_lines": 1128,
-      "test_seconds": 4.369
+      "uncovered_lines": 239,
+      "test_seconds": 8.034
     }
   }
 }

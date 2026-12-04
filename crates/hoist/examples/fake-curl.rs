@@ -17,7 +17,8 @@
 //!   `action` (or COS's `method` and `url`), `region`, `body`.
 //! - `FAKE_CURL_FAULT`: `unreachable` (exits 6, as curl does), `unauthorized`
 //!   (every API call answers `UnauthorizedOperation`), `refused` (every write
-//!   answers `InvalidParameterValue`), `signature` (every API call answers
+//!   answers `InvalidParameterValue`), `terminate` (`TerminateInstances` answers
+//!   `InvalidInstanceId.NotFound`), `signature` (every API call answers
 //!   `AuthFailure.SignatureFailure`).
 //! - `RunCommand` of TAT runs nothing: its task answers what the state's
 //!   `tat_output` holds (a text, `{"before": 0, "after": 0}` when there is
@@ -249,6 +250,8 @@ fn api(state: &mut Value, request: &Request, host: &str, fault: &str) -> (u16, S
             "InvalidParameterValue",
             "the value of a parameter is not valid",
         )
+    } else if fault == "terminate" && action == "TerminateInstances" {
+        error("InvalidInstanceId.NotFound", "the instance is not found")
     } else {
         // The scaling group starts what it lacks before each call is
         // answered, as the real one does once it is made or changed.

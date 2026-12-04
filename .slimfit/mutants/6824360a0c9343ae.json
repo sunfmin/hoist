@@ -1,0 +1,40 @@
+{
+  "tree": "140152346f82b68dd16fb108fc8bf2d58d2eb7dc+c5bf512e48152a1b",
+  "picker": "codex:01a2413d-8494-7352-ad8e-f01a119705e2:default",
+  "author": "claude-code:0e5544f5-4a09-5158-b9ad-117919356262:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/cloud.rs:608:13: delete match arm \"tat\" in Api::version",
+        "why": "The fake cloud can answer the TAT actions even if they are sent with the wrong API version.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/migrate.rs:150:60: replace && with || in place",
+        "why": "The placement test checks the subnet ID prefix, so it can miss a subnet from the wrong VPC or zone.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/migrate_run.rs:71:23: replace match guard error.code() == Some(&SqlState::UNDEFINED_TABLE) with true in version",
+        "why": "The tests cover a missing version table and a failed connection, leaving query failures on a reachable store untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:544:25: replace match guard terminated.is_ok() with true in migrate",
+        "why": "The cloud tests always let termination succeed, so they can miss a successful migration report for an instance that was left running.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:633:38: replace * with + in on_instance",
+        "why": "The fake task finishes after one running response, so it can miss a polling budget that expires before the remote command's timeout.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 698
+}
