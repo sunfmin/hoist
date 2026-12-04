@@ -1,0 +1,10 @@
+{
+  "tree": "0650a603ca2ff231f0fb73b60ce6fdc741eff217+d1fba762150c532c",
+  "lines": 677,
+  "serves": "hoist#4",
+  "considered": "Reused see(), Client::call, cloud::find, secrets::install and secrets::secrets_run (factored out of the startup script, byte-identical), and the fake cloud's state and logging; weighed a fixed '<service> db migrate' in place of [migrate] (the runtime has none) and user data alone in place of TAT (no way to read the answer back)",
+  "reviewer": "codex:01a2412a-fc97-7a21-9fb8-872850523df6:default",
+  "author": "claude-code:a557cf9b-1852-53c8-805a-879da70fea80:opus",
+  "cut": "In crates/hoist-service/src/lib.rs, split config, region, and credential loading out of ready so migrate can reuse them without building unused launch data or fetching the token twice. In crates/hoist-service/src/tencent.rs, poll instance readiness and agent readiness with one loop over the two checks, preserving a separate retry budget and timeout fault for each. In crates/hoist-core/src/migrate.rs, decode the remote reply with the existing Answer variants and delete Last, keeping the fallback for unrelated replies and empty refusals. In crates/hoist-service/src/migrate_run.rs, delete the explicit advisory unlock and let the PostgreSQL session release it on close, as it already does on failure.",
+  "answer": "Made all four: reachable() is ready()'s first half, which migrate calls alone; one loop over the two waits, each with its own ROUNDS and fault; Last deleted, the reply read as Answer (Versions or Refused), the tool fault kept for the rest; the unlock deleted, the session's end lets the lock go (the concurrency test's third run proves it)"
+}
