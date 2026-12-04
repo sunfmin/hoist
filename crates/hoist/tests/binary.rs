@@ -114,20 +114,14 @@ fn init_writes_a_file_check_reads() {
 }
 
 #[test]
-fn init_run_twice_changes_nothing_the_second_time() {
-    let dir = scratch("init-twice");
-    run(in_dir(&dir, &["init", "--service", "shop"]));
-    let (answer, code) = run(in_dir(&dir, &["init", "--service", "shop"]));
-    assert_eq!(code, 0);
-    assert_eq!(answer["changed"], false);
-    assert!(answer.get("undo").is_none(), "{answer}");
-}
-
-#[test]
-fn init_undo_restores_the_directory() {
-    let dir = scratch("init-undo");
+fn init_run_twice_changes_nothing_and_its_undo_restores_the_directory() {
+    let dir = scratch("init-twice-undo");
     let (answer, _) = run(in_dir(&dir, &["init", "--service", "shop"]));
     let undo = answer["undo"][0].as_str().unwrap();
+    let (again, code) = run(in_dir(&dir, &["init", "--service", "shop"]));
+    assert_eq!(code, 0, "second init: {again}");
+    assert_eq!(again["changed"], false, "second init: {again}");
+    assert!(again.get("undo").is_none(), "second init: {again}");
     let words = undo.split(' ').skip(1).collect::<Vec<_>>();
     assert_eq!(
         words,
