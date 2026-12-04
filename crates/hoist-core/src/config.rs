@@ -263,19 +263,16 @@ fn invalid(message: String, fix: String) -> Fault {
 /// Whether `name` is a name hoist takes: lowercase letters, digits and
 /// `-`, a letter first, 1 to `NAME_MAX` characters.
 pub fn is_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > NAME_MAX {
+    let Some(first) = name.bytes().next() else {
+        return false;
+    };
+    if name.len() > NAME_MAX || !first.is_ascii_lowercase() {
         return false;
     }
-    let mut first = true;
-    for c in name.chars() {
-        let letter = c.is_ascii_lowercase();
-        if first && !letter {
+    for c in name.bytes() {
+        if !c.is_ascii_lowercase() && !c.is_ascii_digit() && c != b'-' {
             return false;
         }
-        if !letter && !c.is_ascii_digit() && c != '-' {
-            return false;
-        }
-        first = false;
     }
     true
 }
@@ -359,7 +356,6 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
             faults.push(invalid(message, fix));
         }
     }
-    let scaling = scaling?;
     if faults.len() != count {
         return None;
     }
@@ -369,7 +365,7 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
         location: raw.location,
         zones: raw.zones,
         instance: raw.instance,
-        scaling,
+        scaling: scaling?,
         load_balancer: raw.load_balancer,
         postgres: raw.postgres,
         bucket: raw.bucket,

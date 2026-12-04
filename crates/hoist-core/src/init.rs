@@ -41,40 +41,17 @@ pub fn decide(init: &Init, existing: Option<&str>) -> (Step, Answer) {
     let written = config::template(init.service);
     let path = path(init.dir);
     let same = existing.map(|text| text == written);
-    match (init.remove, same) {
-        (false, None) => {
-            let undo = vec![line(init, true)];
-            let answer = Answer::Init {
-                path,
-                changed: true,
-                undo: Some(undo),
-            };
-            (Step::Write(written), answer)
-        }
-        (true, Some(true)) => {
-            let undo = vec![line(init, false)];
-            let answer = Answer::Init {
-                path,
-                changed: true,
-                undo: Some(undo),
-            };
-            (Step::Remove, answer)
-        }
-        (false, Some(true)) | (true, None) => {
-            let answer = Answer::Init {
-                path,
-                changed: false,
-                undo: None,
-            };
-            (Step::Nothing, answer)
-        }
+    let step = match (init.remove, same) {
+        (false, None) => Step::Write(written),
+        (true, Some(true)) => Step::Remove,
+        (false, Some(true)) | (true, None) => Step::Nothing,
         (false, Some(false)) => {
             let fault = Fault {
                 code: Refusal::Exists,
                 message: format!("{path} is there already, and is not what init writes"),
                 fix: format!("edit {path} by hand; `{BINARY} check` reads it"),
             };
-            (Step::Nothing, Answer::refused(vec![fault]))
+            return (Step::Nothing, Answer::refused(vec![fault]));
         }
         (true, Some(false)) => {
             let fault = Fault {
@@ -82,9 +59,24 @@ pub fn decide(init: &Init, existing: Option<&str>) -> (Step, Answer) {
                 message: format!("{path} is not what init writes for this service"),
                 fix: format!("remove {path} by hand, if its edits are not to be kept"),
             };
-            (Step::Nothing, Answer::refused(vec![fault]))
+            return (Step::Nothing, Answer::refused(vec![fault]));
         }
-    }
+    };
+    // The undo of a write removes, of a remove writes again.
+    let undo = match step {
+        Step::Write(_) => Some(vec![line(init, true)]),
+        Step::Remove => Some(vec![line(init, false)]),
+        Step::Nothing => None,
+    };
+    let changed = undo.is_some();
+    (
+        step,
+        Answer::Init {
+            path,
+            changed,
+            undo,
+        },
+    )
 }
 
 /// The file's path in `dir`.
@@ -96,8 +88,8 @@ pub fn path(dir: &str) -> String {
 /// `--remove` when `remove`.
 fn line(init: &Init, remove: bool) -> String {
     let dir = quoted(init.dir);
-    let service = quoted(init.service);
-    let mut line = format!("{BINARY} init --dir {dir} --service {service}");
+    // A name hoist takes needs no quotes.
+    let mut line = format!("{BINARY} init --dir {dir} --service {}", init.service);
     if remove {
         line.push_str(" --remove");
     }
