@@ -37,10 +37,10 @@ standins = ["tests/contract/fake-*"]
 name = "tencentcloud"
 run = ["tests/contract/tc-shape", "fake-curl"]
 real = ["tests/contract/tc-shape", "real-curl"]
-needs = "curl, jq and uv on PATH, and in the optokens Profile tencentcloud (or $HOIST_CONTRACT_PROFILE) a Tencent Cloud international key whose CAM user may read VPC, AS, CLB, PostgreSQL, CAM and COS"
+needs = "curl, jq and uv on PATH, and in the optokens Profile tencentcloud (or $HOIST_CONTRACT_PROFILE) a Tencent Cloud international key whose CAM user may read VPC, AS, CLB, PostgreSQL, CAM and COS, and terminate CVM instances"
 ready = ["tests/contract/real-ready"]
 version = ["sh", "-c", "curl --version | head -n 1"]
-faults = ["signature", "refused", "unreachable"]
+faults = ["signature", "refused", "terminate", "unreachable"]
 fault_env = "FAKE_CURL_FAULT"
 
 [[standin.case]]
@@ -174,6 +174,20 @@ header = "X-TC-Timestamp: <timestamp>"
 header = "X-TC-Version: 2017-03-12"
 header = "X-TC-Region: ap-singapore"
 data-binary = "{\"CidrBlock\":\"10.0.0.0/33\",\"Tags\":[{\"Key\":\"hoist\",\"Value\":\"contract/none\"}],\"VpcName\":\"hoist-contract-none\"}"
+'''
+
+[[standin.case]]
+name = "an-instance-the-cloud-does-not-hold"
+fault = "terminate"
+args = ["--silent", "--show-error", "--max-time", "30", "--config", "-", "--write-out", "\n%{http_code}", "https://cvm.intl.tencentcloudapi.com/"]
+stdin = '''
+header = "Authorization: TC3-HMAC-SHA256 Credential=<id>/2026-01-01/cvm/tc3_request, SignedHeaders=content-type;host;x-tc-action, Signature=<signature>"
+header = "Content-Type: application/json; charset=utf-8"
+header = "X-TC-Action: TerminateInstances"
+header = "X-TC-Timestamp: <timestamp>"
+header = "X-TC-Version: 2017-03-12"
+header = "X-TC-Region: ap-singapore"
+data-binary = "{\"InstanceIds\":[\"ins-00000000\"]}"
 '''
 
 [[standin.case]]
