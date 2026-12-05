@@ -252,3 +252,38 @@ fn a_region_s_resource_name_may_be_as_long_as_the_cloud_takes() {
     assert_eq!(codes(&region(longest)), []);
     assert_eq!(codes(&region(longest + 1)), [Refusal::Invalid]);
 }
+
+#[test]
+fn binary_args_are_a_list_of_strings_the_unit_can_carry() {
+    let args = "args = [\"serve\", \"--listen\", \"0.0.0.0:{port}\"]";
+    let config = config::parse(&config::template("shop")).unwrap();
+    assert_eq!(
+        config.binary.args(),
+        ["serve", "--listen", "0.0.0.0:8080"],
+        "the template's args, `{{port}}` as binary.port"
+    );
+    for wrong in ["args = \"serve\"", "args = [1, 2]"] {
+        let faults = config::parse(&edited(args, wrong)).unwrap_err();
+        assert_eq!(faults.len(), 1, "{wrong}");
+        assert_eq!(faults[0].code, Refusal::Malformed, "{wrong}");
+        assert!(
+            faults[0].message.contains("[binary]"),
+            "{}",
+            faults[0].message
+        );
+    }
+    let faults = config::parse(&edited(args, "")).unwrap_err();
+    assert_eq!(faults[0].code, Refusal::Malformed, "args is required");
+    assert_eq!(codes(&edited(args, "args = []")), []);
+    for arg in ["a\\\"b", "a\\\\b", "50%", "$HOME", "a\\nb", ";"] {
+        let text = edited(args, &format!("args = [\"{arg}\"]"));
+        let faults = config::parse(&text).unwrap_err();
+        assert_eq!(faults.len(), 1, "{arg}");
+        assert_eq!(faults[0].code, Refusal::Invalid, "{arg}");
+        assert!(
+            faults[0].message.contains("binary.args"),
+            "{}",
+            faults[0].message
+        );
+    }
+}

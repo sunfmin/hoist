@@ -124,7 +124,7 @@ fn the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run(
     assert!(script.contains("!= \"hoist 0.2.0\""), "{script}");
     assert!(
         script.contains(
-            "\nExecStart=/usr/local/bin/hoist secrets run --token-url http://metadata.example/user-data \"--env=APNS_KEY=op://Shop Prod/apns/keys/p8\" \"--env=DATABASE_URL=op://Shop Prod/postgres/url\" -- /opt/shop/shop\n"
+            "\nExecStart=/usr/local/bin/hoist secrets run --token-url http://metadata.example/user-data \"--env=APNS_KEY=op://Shop Prod/apns/keys/p8\" \"--env=DATABASE_URL=op://Shop Prod/postgres/url\" -- /opt/shop/shop serve --listen 0.0.0.0:8080\n"
         ),
         "{script}"
     );
@@ -151,7 +151,9 @@ fn with_no_secret_the_script_holds_no_token_and_reads_no_vault() {
     assert_eq!(secrets::token_in(&script), None);
     assert!(!script.contains("--token-url"), "{script}");
     assert!(
-        script.contains("\nExecStart=/usr/local/bin/hoist secrets run -- /opt/shop/shop\n"),
+        script.contains(
+            "\nExecStart=/usr/local/bin/hoist secrets run -- /opt/shop/shop serve --listen 0.0.0.0:8080\n"
+        ),
         "{script}"
     );
 }
@@ -163,6 +165,11 @@ fn binary() -> Binary {
         asset: String::from("shop-x86_64-unknown-linux-gnu.tar.gz"),
         port: 8080,
         token: None,
+        args: vec![
+            String::from("serve"),
+            String::from("--listen"),
+            String::from("0.0.0.0:{port}"),
+        ],
     }
 }
 
@@ -221,6 +228,7 @@ fn with_a_token_the_startup_script_fetches_through_the_api_the_token_in_the_envi
         asset: String::from("shop.tar.gz"),
         port: 8080,
         token: Some(String::from("GITHUB_TOKEN")),
+        args: Vec::new(),
     };
     let script = secrets::script(&Boot {
         service: "shop",
@@ -275,4 +283,37 @@ fn a_token_is_one_word_of_printable_ascii() {
     assert!(!secrets::is_token(""));
     assert!(!secrets::is_token("two words"));
     assert!(!secrets::is_token("line\nbreak"));
+}
+
+#[test]
+fn an_argument_the_unit_would_split_is_quoted_for_exec_start() {
+    let none = BTreeMap::new();
+    let binary = Binary::GithubRelease {
+        repo: String::from("owner/shop"),
+        asset: String::from("shop.tar.gz"),
+        port: 9000,
+        token: None,
+        args: vec![
+            String::from("serve"),
+            String::from("--name"),
+            String::from("the shop's"),
+            String::new(),
+            String::from("--port={port}"),
+        ],
+    };
+    let script = secrets::script(&Boot {
+        service: "shop",
+        version: "0.2.0",
+        env: &none,
+        token: None,
+        user_data_url: "http://metadata.example/user-data",
+        binary: &binary,
+        release: None,
+    });
+    assert!(
+        script.contains(
+            "\nExecStart=/usr/local/bin/hoist secrets run -- /opt/shop/shop serve --name \"the shop's\" \"\" --port=9000\n"
+        ),
+        "{script}"
+    );
 }

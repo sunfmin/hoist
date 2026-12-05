@@ -175,6 +175,13 @@ pub fn script(boot: &Boot) -> String {
     let version = boot.version;
     let mut run = secrets_run(boot.env, boot.user_data_url);
     run.push_str(&binary_path(service));
+    for arg in boot.binary.args() {
+        // `config::parse` refuses an argument the unit cannot carry.
+        if let Some(word) = unit_arg(&arg) {
+            run.push(' ');
+            run.push_str(&word);
+        }
+    }
     let install = install(version);
     let fetch = match boot.release {
         Some(release) => fetch(boot, release),
@@ -212,6 +219,22 @@ systemctl enable {service}.service
 systemctl restart {service}.service
 "#
     )
+}
+
+/// `arg` as one word of the unit's `ExecStart`: itself, or in `"` when
+/// it is empty or holds a space or a `'`, which would split or quote it.
+/// None when the unit cannot carry it: it holds `"`, `\`, `%` (a
+/// specifier), `$` (a variable) or a control character, or is `;`, which
+/// ends a command line.
+pub fn unit_arg(arg: &str) -> Option<String> {
+    let cannot = |c: char| matches!(c, '"' | '\\' | '%' | '$') || c.is_control();
+    if arg == ";" || arg.chars().any(cannot) {
+        return None;
+    }
+    if arg.is_empty() || arg.contains([' ', '\'']) {
+        return Some(format!("\"{arg}\""));
+    }
+    Some(String::from(arg))
 }
 
 /// The lines of a script that install hoist `version` at [`INSTALLED`]

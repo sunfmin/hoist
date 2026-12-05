@@ -21,6 +21,10 @@ repo = "owner/{service}"
 asset = "{service}-x86_64-unknown-linux-gnu.tar.gz"
 # The port the binary listens on, on each instance.
 port = 8080
+# The arguments the binary is started with, each a string: `{port}` in one
+# stands for `port`. An agent-cli service serves only when told to, on the
+# port it is told. Without `"`, `\`, `%`, `$` or control characters.
+args = ["serve", "--listen", "0.0.0.0:{port}"]
 # For a private repository: the variable of [secrets.env] that holds a
 # GitHub token that reads its releases. With it, each instance fetches the
 # asset through GitHub's API, the token in that fetch's environment alone,
