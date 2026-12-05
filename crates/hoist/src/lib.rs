@@ -163,7 +163,7 @@ enum Command {
     },
     /// The service's secrets, read from 1Password: `check` sees each is there, `run` starts the service with them.
     ///
-    /// `[secrets.env]` of `hoist.toml` names each variable of the service's environment and the field of 1Password it is read from ([formats](help:formats)). `hoist apply` puts a startup script in each instance's user data: at each boot it installs this hoist and starts the service as `hoist secrets run … -- /opt/<service>/<service>`, which reads each field through a service account and gives the values to the service's process alone, never to a file. The script holds the account's token, which hoist takes from `HOIST_OP_TOKEN`; `hoist plan` shows the script only as a fingerprint.
+    /// `[secrets.env]` of `hoist.toml` names each variable of the service's environment and the field of 1Password it is read from ([formats](help:formats)). `hoist apply` puts a startup script in each instance's user data: at each boot it installs this hoist and starts the service as `hoist secrets run … -- /opt/<service>/<service> <[binary].args>`, which reads each field through a service account and gives the values to the service's process alone, never to a file. The script holds the account's token, which hoist takes from `HOIST_OP_TOKEN`; `hoist plan` shows the script only as a fingerprint.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Secrets {
         #[command(subcommand)]

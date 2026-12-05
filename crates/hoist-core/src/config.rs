@@ -31,6 +31,9 @@ pub const TEMPLATE: &str = include_str!("hoist.toml");
 /// What the placeholder in `TEMPLATE` is.
 const PLACEHOLDER: &str = "{service}";
 
+/// What stands for `binary.port` in an argument of `binary.args`.
+pub const PORT: &str = "{port}";
+
 /// The file `hoist init` writes for the service `service`.
 pub fn template(service: &str) -> String {
     TEMPLATE.replace(PLACEHOLDER, service)
@@ -53,14 +56,26 @@ pub enum Binary {
     /// The asset `asset` of a release of the GitHub repository `repo`;
     /// with `token`, the variable of `[secrets.env]` that holds a GitHub
     /// token, fetched through GitHub's API with it, as a private
-    /// repository's release is (`crate::secrets::download`).
+    /// repository's release is (`crate::secrets::download`). `args` are
+    /// what the binary is started with, `PORT` in one standing for `port`.
     GithubRelease {
         repo: String,
         asset: String,
         port: u16,
         #[serde(default)]
         token: Option<String>,
+        args: Vec<String>,
     },
+}
+
+impl Binary {
+    /// The arguments the service is started with: `args`, each `PORT` in
+    /// them as `port`.
+    pub fn args(&self) -> Vec<String> {
+        let Binary::GithubRelease { args, port, .. } = self;
+        let port = port.to_string();
+        args.iter().map(|arg| arg.replace(PORT, &port)).collect()
+    }
 }
 
 /// The service's database migration, run once before each release by
@@ -370,12 +385,26 @@ fn check_joined(service: &str, region: &str, faults: &mut Vec<Fault>) {
     }
 }
 
-/// `[binary]`: its repo `<owner>/<repository>`, its port one, and its
-/// token, if any, a variable of `env`.
+/// `[binary]`: its repo `<owner>/<repository>`, its port one, its token,
+/// if any, a variable of `env`, and each argument one the service's unit
+/// can carry.
 fn check_binary(binary: &Binary, env: &BTreeMap<String, String>, faults: &mut Vec<Fault>) {
     let Binary::GithubRelease {
-        repo, port, token, ..
+        repo,
+        port,
+        token,
+        args,
+        ..
     } = binary;
+    for arg in args.iter().filter(|arg| secrets::unit_arg(arg).is_none()) {
+        let message = format!(
+            "binary.args: \"{arg}\" holds `\"`, `\\`, `%`, `$` or a control character, or is `;`"
+        );
+        let fix = String::from(
+            "give binary.args without `\"`, `\\`, `%`, `$` or control characters, none of them `;`",
+        );
+        faults.push(invalid(message, fix));
+    }
     if let Some(token) = token.as_ref().filter(|token| !env.contains_key(*token)) {
         let message = format!("binary.token \"{token}\" is not a variable of [secrets.env]");
         let fix = String::from("name a variable of [secrets.env] holding a GitHub token");
