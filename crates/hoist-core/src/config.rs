@@ -378,9 +378,7 @@ fn check_binary(binary: &Binary, env: &BTreeMap<String, String>, faults: &mut Ve
     } = binary;
     if let Some(token) = token.as_ref().filter(|token| !env.contains_key(*token)) {
         let message = format!("binary.token \"{token}\" is not a variable of [secrets.env]");
-        let fix = String::from(
-            "set binary.token to the variable of [secrets.env] that holds a GitHub token that reads the repository's releases",
-        );
+        let fix = String::from("name a variable of [secrets.env] holding a GitHub token");
         faults.push(invalid(message, fix));
     }
     let owned = match repo.split_once('/') {

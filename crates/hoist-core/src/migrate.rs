@@ -294,14 +294,8 @@ pub fn command(run: &Run) -> String {
     let service = run.service;
     let version = run.version;
     let install = secrets::install(run.hoist);
-    let download = secrets::download(&secrets::Download {
-        service,
-        binary: run.binary,
-        env: run.env,
-        user_data_url: cloud::USER_DATA_URL,
-        release: version,
-        into: "\"$dir\"",
-    });
+    let url = cloud::USER_DATA_URL;
+    let download = secrets::download(service, run.binary, run.env, url, version, "\"$dir\"");
     let mut line = secrets::secrets_run(run.env, cloud::USER_DATA_URL);
     line.push_str(&format!(
         "{} migrate run --store {} -- \"$dir/{service}\"",

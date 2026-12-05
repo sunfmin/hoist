@@ -177,7 +177,7 @@ pub fn script(boot: &Boot) -> String {
     run.push_str(&binary_path(service));
     let install = install(version);
     let fetch = match boot.release {
-        Some(release) => fetch(service, boot.binary, boot.env, boot.user_data_url, release),
+        Some(release) => fetch(boot, release),
         None => String::new(),
     };
     let stop = release::STOP_SECS;
@@ -232,21 +232,10 @@ fi
 /// The lines of a script that fetch release `release` of `service`'s
 /// binary into `/opt/<service>` when another is there, and note it in
 /// `/opt/<service>/release`.
-fn fetch(
-    service: &str,
-    binary: &Binary,
-    env: &BTreeMap<String, String>,
-    user_data_url: &str,
-    release: &str,
-) -> String {
-    let download = download(&Download {
-        service,
-        binary,
-        env,
-        user_data_url,
-        release,
-        into: &format!("/opt/{service}"),
-    });
+fn fetch(boot: &Boot, release: &str) -> String {
+    let (service, url) = (boot.service, boot.user_data_url);
+    let into = format!("/opt/{service}");
+    let download = download(service, boot.binary, boot.env, url, release, &into);
     format!(
         r#"if [ "$(cat /opt/{service}/release 2>/dev/null)" != "{release}" ]; then
     mkdir -p /opt/{service}
@@ -256,43 +245,26 @@ fi
     )
 }
 
-/// What the lines that fetch a release's binary are made from.
-pub struct Download<'a> {
-    pub service: &'a str,
-    pub binary: &'a Binary,
-    /// `[secrets.env]`, which holds `binary`'s token when it names one.
-    pub env: &'a BTreeMap<String, String>,
-    /// Where the instance reads its user data, which holds the service
-    /// account's token.
-    pub user_data_url: &'a str,
-    pub release: &'a str,
-    /// The directory the binary goes into, as the script writes it.
-    pub into: &'a str,
-}
-
 /// The lines of a script that fetch release `release`'s asset and unpack
-/// its binary into `into`. Without a token, from the release's download
-/// URL. With one, through GitHub's API, which serves a private release:
-/// the asset's id from the release, then the asset; the token is read by
-/// `hoist secrets run` into the environment of that fetch alone, and
-/// reaches curl on its standard input, so neither the script, its log nor
-/// a process's arguments hold it.
-pub fn download(download: &Download) -> String {
-    let Download {
-        service,
-        binary,
-        env,
-        user_data_url,
-        release,
-        into,
-    } = download;
+/// `service`'s binary into `into`, the directory as the script writes it.
+/// Without a token, from the release's download URL. With one, a variable
+/// of `env`, through GitHub's API, which serves a private release: the
+/// asset's id from the release, then the asset; the token is read by
+/// `hoist secrets run` (its own token from `user_data_url`) into the
+/// environment of that fetch alone, and reaches curl on its standard
+/// input, so neither the script, its log nor a process's arguments hold it.
+pub fn download(
+    service: &str,
+    binary: &Binary,
+    env: &BTreeMap<String, String>,
+    user_data_url: &str,
+    release: &str,
+    into: &str,
+) -> String {
     let Binary::GithubRelease {
         repo, asset, token, ..
     } = binary;
-    let reference = token
-        .as_ref()
-        .and_then(|token| Some((token, env.get(token)?)));
-    let Some((token, reference)) = reference else {
+    let Some((token, reference)) = token.as_ref().and_then(|token| env.get_key_value(token)) else {
         return format!(
             "curl -fsSL --retry 5 \"https://github.com/{repo}/releases/download/{release}/{asset}\" | tar -xz -C {into} {service}\n"
         );
