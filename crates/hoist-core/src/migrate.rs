@@ -291,10 +291,11 @@ pub struct Run<'a> {
 /// store's connection string and every other secret are in its
 /// environment. Its last line printed is `hoist migrate run`'s answer.
 pub fn command(run: &Run) -> String {
-    let Binary::GithubRelease { repo, asset, .. } = run.binary;
     let service = run.service;
     let version = run.version;
     let install = secrets::install(run.hoist);
+    let url = cloud::USER_DATA_URL;
+    let download = secrets::download(service, run.binary, run.env, url, version, "\"$dir\"");
     let mut line = secrets::secrets_run(run.env, cloud::USER_DATA_URL);
     line.push_str(&format!(
         "{} migrate run --store {} -- \"$dir/{service}\"",
@@ -309,8 +310,7 @@ pub fn command(run: &Run) -> String {
 # `{BINARY} migrate` of {service} to {version}, on its one-off instance.
 set -eu
 {install}dir=$(mktemp -d)
-curl -fsSL --retry 5 "https://github.com/{repo}/releases/download/{version}/{asset}" | tar -xz -C "$dir" {service}
-exec {line}
+{download}exec {line}
 "#
     )
 }

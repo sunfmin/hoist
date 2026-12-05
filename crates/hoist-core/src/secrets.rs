@@ -177,7 +177,7 @@ pub fn script(boot: &Boot) -> String {
     run.push_str(&binary_path(service));
     let install = install(version);
     let fetch = match boot.release {
-        Some(release) => fetch(service, boot.binary, release),
+        Some(release) => fetch(boot, release),
         None => String::new(),
     };
     let stop = release::STOP_SECS;
@@ -232,14 +232,55 @@ fi
 /// The lines of a script that fetch release `release` of `service`'s
 /// binary into `/opt/<service>` when another is there, and note it in
 /// `/opt/<service>/release`.
-fn fetch(service: &str, binary: &Binary, release: &str) -> String {
-    let Binary::GithubRelease { repo, asset, .. } = binary;
+fn fetch(boot: &Boot, release: &str) -> String {
+    let (service, url) = (boot.service, boot.user_data_url);
+    let into = format!("/opt/{service}");
+    let download = download(service, boot.binary, boot.env, url, release, &into);
     format!(
         r#"if [ "$(cat /opt/{service}/release 2>/dev/null)" != "{release}" ]; then
     mkdir -p /opt/{service}
-    curl -fsSL --retry 5 "https://github.com/{repo}/releases/download/{release}/{asset}" | tar -xz -C /opt/{service} {service}
-    echo {release} >/opt/{service}/release
+{download}    echo {release} >/opt/{service}/release
 fi
+"#
+    )
+}
+
+/// The lines of a script that fetch release `release`'s asset and unpack
+/// `service`'s binary into `into`, the directory as the script writes it.
+/// Without a token, from the release's download URL. With one, a variable
+/// of `env`, through GitHub's API, which serves a private release: the
+/// asset's id from the release, then the asset; the token is read by
+/// `hoist secrets run` (its own token from `user_data_url`) into the
+/// environment of that fetch alone, and reaches curl on its standard
+/// input, so neither the script, its log nor a process's arguments hold it.
+pub fn download(
+    service: &str,
+    binary: &Binary,
+    env: &BTreeMap<String, String>,
+    user_data_url: &str,
+    release: &str,
+    into: &str,
+) -> String {
+    let Binary::GithubRelease {
+        repo, asset, token, ..
+    } = binary;
+    let Some((token, reference)) = token.as_ref().and_then(|token| env.get_key_value(token)) else {
+        return format!(
+            "curl -fsSL --retry 5 \"https://github.com/{repo}/releases/download/{release}/{asset}\" | tar -xz -C {into} {service}\n"
+        );
+    };
+    let only = BTreeMap::from([(token.clone(), reference.clone())]);
+    let run = secrets_run(&only, user_data_url);
+    format!(
+        r#"{run}sh -s -- {into} <<'FETCH'
+set -eu
+api=https://api.github.com/repos/{repo}/releases
+auth() {{ printf 'Authorization: Bearer %s\n' "${token}"; }}
+id=$(auth | curl -fsSL --retry 5 -H @- -H 'Accept: application/vnd.github+json' "$api/tags/{release}" |
+    awk -v RS='{{' -v want='"name":"{asset}"' '{{ r = $0; gsub(/[ \t\r\n]/, "", r) }} index(r, want) && match(r, /"id":[0-9]+/) {{ print substr(r, RSTART + 5, RLENGTH - 5); exit }}')
+[ -n "$id" ] || {{ echo "release {release} of {repo} has no asset {asset}" >&2; exit 1; }}
+auth | curl -fsSL --retry 5 -H @- -H 'Accept: application/octet-stream' "$api/assets/$id" | tar -xz -C "$1" {service}
+FETCH
 "#
     )
 }

@@ -35,6 +35,27 @@ fn the_template_parses_as_written() {
 }
 
 #[test]
+fn a_binary_token_must_be_a_variable_of_secrets_env() {
+    let token = "# token = \"GITHUB_TOKEN\"";
+    let faults = config::parse(&edited(token, "token = \"GITHUB_TOKEN\"")).unwrap_err();
+    assert_eq!(faults.len(), 1);
+    assert_eq!(faults[0].code, Refusal::Invalid);
+    assert!(
+        faults[0].message.contains("binary.token"),
+        "{}",
+        faults[0].message
+    );
+    let text = edited(token, "token = \"GITHUB_TOKEN\"").replacen(
+        "# DATABASE_URL = \"op://shop/postgres/url\"",
+        "GITHUB_TOKEN = \"op://shop/github/token\"",
+        1,
+    );
+    let config = config::parse(&text).unwrap();
+    let config::Binary::GithubRelease { token, .. } = config.binary;
+    assert_eq!(token.as_deref(), Some("GITHUB_TOKEN"));
+}
+
+#[test]
 fn text_that_is_not_toml_is_malformed() {
     assert_eq!(codes("version = = 1"), [Refusal::Malformed]);
 }
