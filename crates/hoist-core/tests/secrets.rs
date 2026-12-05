@@ -162,6 +162,7 @@ fn binary() -> Binary {
         repo: String::from("owner/shop"),
         asset: String::from("shop-x86_64-unknown-linux-gnu.tar.gz"),
         port: 8080,
+        token: None,
     }
 }
 
@@ -207,6 +208,57 @@ fn the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bo
         "{}",
         boot(None)
     );
+}
+
+#[test]
+fn with_a_token_the_startup_script_fetches_through_the_api_the_token_in_the_environment_alone() {
+    let env = env(&[
+        ("DATABASE_URL", "op://Shop Prod/postgres/url"),
+        ("GITHUB_TOKEN", "op://Shop Prod/github/token"),
+    ]);
+    let binary = Binary::GithubRelease {
+        repo: String::from("owner/shop"),
+        asset: String::from("shop.tar.gz"),
+        port: 8080,
+        token: Some(String::from("GITHUB_TOKEN")),
+    };
+    let script = secrets::script(&Boot {
+        service: "shop",
+        version: "0.2.0",
+        env: &env,
+        token: Some("ops_standin-token"),
+        user_data_url: "http://metadata.example/user-data",
+        binary: &binary,
+        release: Some("v1.4.0"),
+    });
+    // The fetch runs under `hoist secrets run` with the token's reference
+    // alone, never its value.
+    assert!(
+        script.contains(
+            "/usr/local/bin/hoist secrets run --token-url http://metadata.example/user-data \"--env=GITHUB_TOKEN=op://Shop Prod/github/token\" -- sh -s -- /opt/shop <<'FETCH'\n"
+        ),
+        "{script}"
+    );
+    assert!(
+        script.contains("api=https://api.github.com/repos/owner/shop/releases\n"),
+        "{script}"
+    );
+    assert!(
+        script.contains("printf 'Authorization: Bearer %s\\n' \"$GITHUB_TOKEN\""),
+        "{script}"
+    );
+    assert!(script.contains("\"$api/tags/v1.4.0\""), "{script}");
+    assert!(
+        script.contains(
+            "-H 'Accept: application/octet-stream' \"$api/assets/$id\" | tar -xz -C \"$1\" shop\n"
+        ),
+        "{script}"
+    );
+    assert!(
+        script.contains("\nFETCH\n    echo v1.4.0 >/opt/shop/release\n"),
+        "{script}"
+    );
+    assert!(!script.contains("releases/download/v1.4.0"), "{script}");
 }
 
 #[test]

@@ -91,6 +91,45 @@ fn what_the_command_answered_is_its_versions_its_faults_or_a_tool_fault() {
     assert_eq!(faults[0].code, Refusal::Locked);
 }
 
+#[test]
+fn with_a_token_the_migration_fetches_its_binary_through_the_api() {
+    let text = with_migrate("store = \"DATABASE_URL\"\nargs = [\"migrate\"]")
+        .replacen("port = 8080", "port = 8080\ntoken = \"GITHUB_TOKEN\"", 1)
+        .replacen(
+            "DATABASE_URL = ",
+            "GITHUB_TOKEN = \"op://shop/github/token\"\nDATABASE_URL = ",
+            1,
+        );
+    let config = config::parse(&text).unwrap();
+    let command = migrate::command(&migrate::Run {
+        service: "shop",
+        binary: &config.binary,
+        migrate: config.migrate.as_ref().unwrap(),
+        env: config.secrets.env(),
+        version: "v1.4.0",
+        hoist: "0.2.0",
+    });
+    assert!(
+        command.contains(&format!(
+            "secrets run --token-url {} \"--env=GITHUB_TOKEN=op://shop/github/token\" -- sh -s -- \"$dir\" <<'FETCH'\n",
+            cloud::USER_DATA_URL
+        )),
+        "{command}"
+    );
+    assert!(
+        command.contains("printf 'Authorization: Bearer %s\\n' \"$GITHUB_TOKEN\""),
+        "{command}"
+    );
+    assert!(
+        command.contains("\"$api/assets/$id\" | tar -xz -C \"$1\" shop\nFETCH\nexec "),
+        "{command}"
+    );
+    assert!(
+        !command.contains("owner/shop/releases/download"),
+        "{command}"
+    );
+}
+
 /// A subnet `id` of VPC `vpc` in `zone`.
 fn subnet(id: &str, vpc: &str, zone: &str) -> Subnet {
     Subnet {

@@ -50,11 +50,16 @@ pub struct Config {
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(tag = "source", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Binary {
-    /// The asset `asset` of a release of the GitHub repository `repo`.
+    /// The asset `asset` of a release of the GitHub repository `repo`;
+    /// with `token`, the variable of `[secrets.env]` that holds a GitHub
+    /// token, fetched through GitHub's API with it, as a private
+    /// repository's release is (`crate::secrets::download`).
     GithubRelease {
         repo: String,
         asset: String,
         port: u16,
+        #[serde(default)]
+        token: Option<String>,
     },
 }
 
@@ -278,7 +283,7 @@ pub fn parse(text: &str) -> Result<Config, Vec<Fault>> {
         faults.push(invalid(message, format!("set `version = {VERSION}`")));
     }
     check_name("service.name", &raw.service.name, &mut faults);
-    check_binary(&raw.binary, &mut faults);
+    check_binary(&raw.binary, raw.secrets.env(), &mut faults);
     secrets::check(raw.secrets.env(), &mut faults);
     if let Some(migrate) = &raw.migrate {
         check_migrate(migrate, raw.secrets.env(), &mut faults);
@@ -365,8 +370,19 @@ fn check_joined(service: &str, region: &str, faults: &mut Vec<Fault>) {
     }
 }
 
-fn check_binary(binary: &Binary, faults: &mut Vec<Fault>) {
-    let Binary::GithubRelease { repo, port, .. } = binary;
+/// `[binary]`: its repo `<owner>/<repository>`, its port one, and its
+/// token, if any, a variable of `env`.
+fn check_binary(binary: &Binary, env: &BTreeMap<String, String>, faults: &mut Vec<Fault>) {
+    let Binary::GithubRelease {
+        repo, port, token, ..
+    } = binary;
+    if let Some(token) = token.as_ref().filter(|token| !env.contains_key(*token)) {
+        let message = format!("binary.token \"{token}\" is not a variable of [secrets.env]");
+        let fix = String::from(
+            "set binary.token to the variable of [secrets.env] that holds a GitHub token that reads the repository's releases",
+        );
+        faults.push(invalid(message, fix));
+    }
     let owned = match repo.split_once('/') {
         Some((owner, name)) => !owner.is_empty() && !name.is_empty() && !name.contains('/'),
         None => false,
