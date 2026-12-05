@@ -2,7 +2,7 @@
 
 ## Context
 
-The startup script's unit started the service as `/opt/<service>/<service>`, bare. An agent-cli service started bare prints its help and exits: imealagent serves only as `imealagent serve --listen <addr:port>`. Under `Restart=always` it would restart every 5 seconds and never pass `/readyz`, so every `hoist release` would stop on the readiness check (hoist#22). `[binary] port` said which port the binary listens on, but nothing told the binary so.
+The startup script's unit started the service as `/opt/<service>/<service>`, bare. An agent-cli service started bare prints its help and exits: imealagent serves only as `imealagent serve --listen <addr:port>`. Under `Restart=always` it would restart every 5 seconds and never pass `/readyz`, so every `hoist release` would stop on the readiness check. `[binary] port` said which port the binary listens on, but nothing told the binary so.
 
 ## Decision
 
@@ -13,5 +13,5 @@ The startup script's unit started the service as `/opt/<service>/<service>`, bar
 
 ## Consequences
 
-- Each existing `hoist.toml` needs an `args` line before its next `hoist check`.
+- Each existing hoist.toml needs an `args` line before its next `hoist check`.
 - An argument needing a refused character cannot be given here; the binary reads it from its environment (`[secrets.env]`) instead.
