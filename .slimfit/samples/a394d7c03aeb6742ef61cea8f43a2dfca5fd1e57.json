@@ -1,0 +1,29 @@
+{
+  "tip": "a394d7c03aeb6742ef61cea8f43a2dfca5fd1e57",
+  "from": "7bee6bbf1a32b8c4114795026b1266eb32e4489e",
+  "pool": 21,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/migrate.rs:294:5: replace command -> String with \"xyzzy\".into()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:259:5: replace fetch -> String with String::new()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:230:5: replace unit_arg -> Option<String> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:230:64: replace || with && in unit_arg",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:234:23: replace || with && in unit_arg",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

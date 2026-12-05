@@ -1,0 +1,7 @@
+{
+  "tree": "a394d7c03aeb6742ef61cea8f43a2dfca5fd1e57+d1fba762150c532c",
+  "picker": "codex:01a2441b-418a-7292-a6ee-ba6b62f62db4:default",
+  "author": "claude-code:11ee2c87-5d8a-58cb-ac2d-96036b203bb5:opus",
+  "none": "The diff’s assertions already catch every buildable candidate through token validation, argument rejection and quoting, or required output from the startup and migration scripts.",
+  "added_lines": 90
+}
