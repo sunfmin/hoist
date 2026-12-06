@@ -4,3 +4,9 @@ name = "hoist"
 skeleton = 16
 with = []
 release = true
+
+# hoist keeps no store: its `postgres` reaches the deployed service's, for
+# `hoist migrate`'s lock and the store's version, and writes none of its rows.
+[[departure]]
+rule = "changes"
+adr = "docs/adr/0004-migrations-run-once-before-the-release.md"
