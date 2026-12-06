@@ -11,7 +11,13 @@
 #                                  there, and prints its connection string;
 #                                  first it removes this user's System V
 #                                  shared-memory segments no process is
-#                                  attached to and whose creator is dead
+#                                  attached to and whose creator is dead.
+#                                  Its data is a copy (a clone where the
+#                                  filesystem has them) of a template made
+#                                  once per Postgres version and initdb line
+#                                  in ${XDG_CACHE_HOME:-~/.cache}/agent-cli/
+#                                  postgres; with none there, it runs initdb
+#                                  and offers a copy of what that made
 #   tests/postgres.sh stop <dir>   stops the cluster in <dir>; its caller
 #                                  removes <dir>
 #
@@ -50,8 +56,30 @@ start)
             kill -0 "$creator" 2>/dev/null || ipcrm -m "$id" 2>/dev/null || true
         done
     mkdir -p "$2/s"
-    "$bin/initdb" -A trust -U postgres --no-locale -E UTF8 -D "$2/data" >"$2/initdb.log" 2>&1 ||
-        { cat "$2/initdb.log" >&2; exit 1; }
+    # The template is named by the full version and the initdb line, so a
+    # new release or a changed line makes a new one. Starts that find none
+    # each run initdb, and each offers a copy of its data, unstarted: one
+    # symlink names the template, and `ln -n` makes it for only one of them,
+    # so no lock is held and none is left by a killed start.
+    initdb="-A trust -U postgres --no-locale -E UTF8"
+    version=$("$bin/postgres" --version | sed -n 's/^postgres (PostgreSQL) \([0-9.]*\).*/\1/p')
+    cache="${XDG_CACHE_HOME:-$HOME/.cache}/agent-cli/postgres"
+    template="$cache/$version-$(echo "$initdb" | cksum | cut -d' ' -f1)"
+    if [ -d "$template" ]; then
+        made="$cache/$(readlink "$template")"
+        cp -cR "$made" "$2/data" 2>/dev/null || { rm -rf "$2/data" && cp -R "$made" "$2/data"; }
+    else
+        # shellcheck disable=SC2086 # the line is words
+        "$bin/initdb" $initdb -D "$2/data" >"$2/initdb.log" 2>&1 ||
+            { cat "$2/initdb.log" >&2; exit 1; }
+        offer="${template##*/}.$$"
+        if mkdir -p "$cache" 2>/dev/null && { cp -cR "$2/data" "$cache/$offer" 2>/dev/null ||
+            { rm -rf "${cache:?}/$offer" && cp -R "$2/data" "$cache/$offer"; }; }; then
+            # A link whose template is gone (a cleaned cache) is replaced.
+            if [ -L "$template" ] && [ ! -e "$template" ]; then rm -f "$template"; fi
+            ln -sn "$offer" "$template" 2>/dev/null || rm -rf "${cache:?}/$offer"
+        fi
+    fi
     "$bin/pg_ctl" -w -o "-k $2/s -c listen_addresses= -F" start -D "$2/data" -l "$2/log" >/dev/null ||
         { cat "$2/log" >&2; exit 1; }
     echo "host=$2/s user=postgres dbname=postgres"
