@@ -14,9 +14,9 @@ publish = false
 [workspace.dependencies]
 # Flux's refinements of the standard library, and its attributes: all empty
 # under a plain `cargo build`.
-flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
-flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
-flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "d1df86961db05fbba7f7c57e2f55e4399adfbc56" }
+flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
+flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "6f28665babc3ee1b37868e40e410e635985060ba" }
 # The help, at the agent-cli commit this skeleton was written from.
 agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "185d1cc082f49f829062752c78d69f373f960332" }
 # The launch configuration's user data, which the cloud takes in base64.
