@@ -8,7 +8,10 @@
 #                                  host without it is told so once
 #   tests/postgres.sh start <dir>  makes a throwaway cluster in <dir>, an
 #                                  empty directory, started on a unix socket
-#                                  there, and prints its connection string
+#                                  there, and prints its connection string;
+#                                  first it removes this user's System V
+#                                  shared-memory segments no process is
+#                                  attached to and whose creator is dead
 #   tests/postgres.sh stop <dir>   stops the cluster in <dir>; its caller
 #                                  removes <dir>
 #
@@ -36,6 +39,16 @@ case "${1:-}" in
     echo "$bin"
     ;;
 start)
+    # A postmaster killed without a clean shutdown leaves its segment, one of
+    # the 32 a macOS host allows (kern.sysv.shmmni), until no initdb starts:
+    # "could not create shared memory segment: No space left on device". Only
+    # a segment with both marks goes, so a live cluster's is never touched.
+    # Where `ipcs -mop` does not answer in macOS's columns, none is removed.
+    ipcs -mop 2>/dev/null |
+        awk -v me="$(id -un)" '$1 == "m" && $5 == me && $7 == "0" && $8 ~ /^[0-9]+$/ { print $2, $8 }' |
+        while read -r id creator; do
+            kill -0 "$creator" 2>/dev/null || ipcrm -m "$id" 2>/dev/null || true
+        done
     mkdir -p "$2/s"
     "$bin/initdb" -A trust -U postgres --no-locale -E UTF8 -D "$2/data" >"$2/initdb.log" 2>&1 ||
         { cat "$2/initdb.log" >&2; exit 1; }
