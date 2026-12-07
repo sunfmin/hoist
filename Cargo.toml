@@ -30,7 +30,7 @@ postgres = "0.19.15"
 agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "d7f37806f671f16b95ba0348b3221763e8b539f6", default-features = false, features = ["cluster"] }
 # 1Password through a service account, in-process: the secrets'
 # references read (docs/adr/0003). At the revision optokens and sesame use.
-opcore = { git = "https://github.com/sunfmin/opcore", rev = "bc50e51da09152702c7245e4c14e8a065f47edea" }
+opcore = { git = "https://github.com/sunfmin/opcore", rev = "3ef9f14dae8104d232bf1a6ca435802b59cd1634" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # SHA-256, for the TC3-HMAC-SHA256 signature of each call of Tencent
