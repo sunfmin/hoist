@@ -1,7 +1,10 @@
 //! `cloud::plan` at its seam: what it decides of what a region holds.
 
 use hoist_core::{
-    cloud::{self, Action, Bucket, Kind, Listener, LoadBalancer, Next, Seen, Tag},
+    cloud::{
+        self, Action, AutoScalingGroup, Bucket, Kind, LaunchConfiguration, Listener, LoadBalancer,
+        Next, Planned, Seen, Subnet, Tag, Vpc,
+    },
     config::{self, Config},
 };
 
@@ -18,14 +21,29 @@ fn tag(region: &str) -> Tag {
     }
 }
 
-/// The actions of the steps of `kind` the plan of `seen`, in `intl`, takes.
-fn actions(seen: &Seen, kind: Kind) -> Vec<Action> {
+/// The steps of `kind` the plan of `seen`, in `intl`, takes.
+fn steps(seen: &Seen, kind: Kind) -> Vec<Planned> {
     let config = shop();
     cloud::plan("shop", &config.binary, &config.regions[0], seen, "")
         .into_iter()
         .filter(|planned| planned.step.resource == kind)
-        .map(|planned| planned.step.action)
         .collect()
+}
+
+/// The actions of `steps`.
+fn actions(seen: &Seen, kind: Kind) -> Vec<Action> {
+    let steps = steps(seen, kind);
+    steps.into_iter().map(|p| p.step.action).collect()
+}
+
+/// hoist's VPC of `intl`.
+fn vpc() -> Vpc {
+    Vpc {
+        vpc_id: String::from("vpc-1"),
+        vpc_name: String::from("shop-intl"),
+        cidr_block: String::from("10.0.0.0/16"),
+        tag_set: Some(vec![tag("intl")]),
+    }
 }
 
 #[test]
@@ -60,17 +78,120 @@ fn a_listener_on_another_port_or_protocol_is_deleted_and_hoist_s_made() {
 
 #[test]
 fn a_bucket_of_hoist_s_name_is_hoist_s_only_by_its_tag() {
-    for (tags, action) in [
-        (vec![tag("intl")], Action::Ok),
-        (vec![], Action::Foreign),
-        (vec![tag("cn")], Action::Foreign),
+    for (bucket, action) in [
+        (Bucket::Found(vec![tag("intl")]), Action::Ok),
+        (Bucket::Found(vec![]), Action::Foreign),
+        (Bucket::Found(vec![tag("cn")]), Action::Foreign),
+        (Bucket::Forbidden, Action::Foreign),
     ] {
         let seen = Seen {
-            bucket: Bucket::Found(tags.clone()),
+            bucket: bucket.clone(),
             ..Seen::default()
         };
-        assert_eq!(actions(&seen, Kind::Bucket), [action], "{tags:?}");
+        assert_eq!(actions(&seen, Kind::Bucket), [action], "{bucket:?}");
     }
+}
+
+#[test]
+fn a_launch_configuration_without_hoist_s_tag_is_never_used_and_hoist_s_own_is_found_past_it() {
+    let configuration = |id: &str, tags| LaunchConfiguration {
+        launch_configuration_id: String::from(id),
+        launch_configuration_name: String::from("shop-intl"),
+        image_id: String::new(),
+        instance_type: String::new(),
+        instance_types: None,
+        security_group_ids: None,
+        user_data: None,
+        tags,
+        instance_tags: None,
+    };
+    let mut seen = Seen {
+        configurations: vec![configuration("asc-theirs", None)],
+        ..Seen::default()
+    };
+    let planned = steps(&seen, Kind::LaunchConfiguration);
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].step.action, Action::Foreign);
+    assert!(planned[0].call.is_none());
+
+    let ours = configuration("asc-ours", Some(vec![tag("intl")]));
+    seen.configurations.push(ours);
+    let planned = steps(&seen, Kind::LaunchConfiguration);
+    assert_eq!(planned.len(), 1);
+    assert_eq!(planned[0].step.id.as_deref(), Some("asc-ours"));
+}
+
+#[test]
+fn what_stands_in_another_vpc_is_left_to_a_person_to_move() {
+    let seen = Seen {
+        vpcs: vec![vpc()],
+        balancers: vec![LoadBalancer {
+            load_balancer_id: String::from("lb-1"),
+            load_balancer_name: String::from("shop-intl"),
+            status: 1,
+            vpc_id: String::from("vpc-2"),
+            tags: Some(vec![tag("intl")]),
+        }],
+        scaling_groups: vec![AutoScalingGroup {
+            auto_scaling_group_id: String::from("asg-1"),
+            auto_scaling_group_name: String::from("shop-intl"),
+            launch_configuration_id: String::new(),
+            min_size: 0,
+            max_size: 0,
+            desired_capacity: 0,
+            vpc_id: String::from("vpc-2"),
+            subnet_id_set: None,
+            forward_load_balancer_set: None,
+            tags: Some(vec![tag("intl")]),
+        }],
+        ..Seen::default()
+    };
+    for kind in [Kind::LoadBalancer, Kind::ScalingGroup] {
+        let planned = steps(&seen, kind);
+        assert_eq!(planned.len(), 1, "{kind:?}");
+        let step = &planned[0].step;
+        assert_eq!(step.action, Action::Manual, "{kind:?}");
+        // The scaling group's sizes differ too, and are not written alone.
+        assert!(planned[0].call.is_none(), "{kind:?}");
+        let moved = step.changes.iter().find(|c| c.field == "vpc").unwrap();
+        assert_eq!((&*moved.now, &*moved.want), ("vpc-2", "vpc-1"), "{kind:?}");
+    }
+}
+
+#[test]
+fn a_subnet_takes_the_first_free_24_of_the_vpc_and_none_once_every_one_is_taken() {
+    let mut seen = Seen {
+        vpcs: vec![vpc()],
+        subnets: (0..=255)
+            .map(|third| Subnet {
+                subnet_id: format!("subnet-{third}"),
+                vpc_id: String::from("vpc-1"),
+                zone: String::from("another-zone"),
+                cidr_block: format!("10.0.{third}.0/24"),
+                tag_set: None,
+            })
+            .collect(),
+        ..Seen::default()
+    };
+    let created = |seen: &Seen| {
+        let mut planned = steps(seen, Kind::Subnet);
+        planned.retain(|p| p.step.action == Action::Create);
+        planned
+    };
+    let full = created(&seen);
+    assert_eq!(full.len(), 2);
+    for planned in &full {
+        assert!(planned.call.is_none());
+        let why = planned.step.why.as_deref().unwrap();
+        assert!(why.contains("every /24 of 10.0.0.0/16 is taken"), "{why}");
+    }
+
+    // One freed: the first zone's subnet takes it, the second finds none.
+    seen.subnets.remove(7);
+    let freed = created(&seen);
+    let call = format!("{:?}", freed[0].call.as_ref().unwrap());
+    assert!(call.contains("10.0.7.0/24"), "{call}");
+    assert!(freed[1].call.is_none());
 }
 
 #[test]
