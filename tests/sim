@@ -1,0 +1,7 @@
+#!/bin/sh
+# One seed of the simulation of `hoist apply` (crates/hoist/examples/sim.rs):
+# `truefit sim` appends the seed. Builds what it runs first.
+set -eu
+cd "$(dirname "$0")/.."
+cargo build --quiet --package hoist --bins --examples
+exec target/debug/examples/sim "$@"
