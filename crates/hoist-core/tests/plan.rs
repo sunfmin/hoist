@@ -121,6 +121,34 @@ fn a_launch_configuration_without_hoist_s_tag_is_never_used_and_hoist_s_own_is_f
     assert_eq!(planned[0].step.id.as_deref(), Some("asc-ours"));
 }
 
+/// ADR 0007: a resource is made twice only when both are hoist's, by name
+/// and by tag.
+#[test]
+fn one_that_shares_only_hoist_s_name_or_only_its_tag_is_not_hoist_s_made_twice() {
+    let untagged = Vpc {
+        vpc_id: String::from("vpc-2"),
+        tag_set: None,
+        ..vpc()
+    };
+    let renamed = Vpc {
+        vpc_id: String::from("vpc-2"),
+        vpc_name: String::from("shop-intl-old"),
+        ..vpc()
+    };
+    for other in [untagged, renamed] {
+        let seen = Seen {
+            vpcs: vec![other, vpc()],
+            ..Seen::default()
+        };
+        let steps = steps(&seen, Kind::Vpc);
+        let found: Vec<_> = steps
+            .iter()
+            .map(|p| (p.step.action, p.step.id.as_deref()))
+            .collect();
+        assert_eq!(found, [(Action::Ok, Some("vpc-1"))], "{:?}", seen.vpcs);
+    }
+}
+
 #[test]
 fn what_stands_in_another_vpc_is_left_to_a_person_to_move() {
     let seen = Seen {

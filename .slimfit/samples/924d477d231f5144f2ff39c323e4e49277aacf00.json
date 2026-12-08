@@ -1,0 +1,29 @@
+{
+  "tip": "924d477d231f5144f2ff39c323e4e49277aacf00",
+  "from": "edfbb224581dcfa2b34684914d7b1f120fb86d78",
+  "pool": 14,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/cloud.rs:909:18: replace < with <= in made_twice",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:905:24: replace == with != in made_twice",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1097:5: replace plan_group -> Option<&'a str> with Some(\"\")",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:903:5: replace made_twice -> bool with true",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1097:5: replace plan_group -> Option<&'a str> with None",
+        "outcome": "killed"
+      }
+    ]
+  }
+}
