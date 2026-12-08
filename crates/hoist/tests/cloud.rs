@@ -534,6 +534,9 @@ fn what_the_file_no_longer_wants_is_reported_and_never_deleted() {
 /// is in use is a person's to say, so neither is written, nor anything in it.
 #[test]
 fn a_resource_made_twice_is_reported_by_each_id_and_neither_is_written() {
+    let account = applied("twice");
+    let mut made = Value::Null;
+    account.state(|state| made = state.clone());
     // Each kind, the id it is known by, and what `apply` would make again in
     // the first of the two, were it taken for the one in use.
     for (resource, kind, id, within) in [
@@ -547,9 +550,9 @@ fn a_resource_made_twice_is_reported_by_each_id_and_neither_is_written() {
         ("vpc", "vpcs", "VpcId", Some("subnets")),
         ("security_group", "groups", "SecurityGroupId", Some("rules")),
     ] {
-        let account = applied(&format!("twice-{resource}"));
         let mut ids = Vec::new();
         account.state(|state| {
+            *state = made.clone();
             let region = &mut state["regions"]["ap-singapore"];
             let mut second = region[kind][0].clone();
             second[id] = json!("made-twice");
