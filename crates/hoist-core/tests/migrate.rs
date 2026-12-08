@@ -89,6 +89,11 @@ fn what_the_command_answered_is_its_versions_its_faults_or_a_tool_fault() {
     let refused = Answer::refused(vec![migrate::locked()]);
     let faults = migrate::answered(Some(refused), "", "ended FAILED, exit 14").unwrap_err();
     assert_eq!(faults[0].code, Refusal::Locked);
+    // A refusal that names no fault is no answer: the caller still gets one.
+    let refused = Answer::refused(Vec::new());
+    let faults = migrate::answered(Some(refused), "", "ended FAILED, exit 1").unwrap_err();
+    let codes: Vec<_> = faults.iter().map(|fault| fault.code).collect();
+    assert_eq!(codes, [Refusal::Tool]);
 }
 
 #[test]

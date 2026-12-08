@@ -1217,6 +1217,39 @@ fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
 }
 
 #[test]
+fn an_instance_whose_service_does_not_stop_stays_in_the_group_until_the_release_runs_again() {
+    let account = applied("release-stop");
+    account.tat("", 1);
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("tool"), 11),
+        "{answer}"
+    );
+    let message = answer["error"].as_str().unwrap();
+    assert!(message.contains("exit 1"), "{message}");
+    assert!(message.contains("still in the group"), "{message}");
+    assert_eq!(
+        account.written(),
+        [
+            "ModifyLaunchConfigurationAttributes",
+            "ScaleOutInstances",
+            "DeregisterTargets",
+            "RunCommand"
+        ]
+    );
+
+    // Run again, it goes on from there.
+    account.tat("", 0);
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(code, 0, "{answer}");
+    let status = account.status();
+    for instance in fleet(&status) {
+        assert_eq!(instance, "v1 IN_SERVICE true");
+    }
+}
+
+#[test]
 fn with_no_release_before_there_is_nothing_to_roll_back_to() {
     let account = applied("rollback-none");
     let (answer, code) = account.run(&["rollback", "--region", "intl"], &[]);
