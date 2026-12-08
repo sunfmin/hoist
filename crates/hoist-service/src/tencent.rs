@@ -114,8 +114,15 @@ impl Client<'_> {
             .map(|list: Option<Vec<T>>| list.unwrap_or_default())
     }
 
-    /// Runs curl against COS for `bucket`: `args` choose the request.
-    fn cos(&self, bucket: &str, args: &[&str], query: &str) -> Result<curl::Answered, Fault> {
+    /// Runs curl against COS for `bucket`: `args` choose the request,
+    /// `headers` go with it.
+    fn cos(
+        &self,
+        bucket: &str,
+        args: &[&str],
+        headers: &[&str],
+        query: &str,
+    ) -> Result<curl::Answered, Fault> {
         let host = cloud::bucket_host(bucket, &self.region.location);
         let provider = format!("aws:amz:{}:s3", self.region.location);
         let mut all = vec!["--aws-sigv4", provider.as_str()];
@@ -124,13 +131,16 @@ impl Client<'_> {
             "{}:{}",
             self.credentials.secret_id, self.credentials.secret_key
         );
-        let config = format!("user = {}\n", curl::quoted(&user));
+        let mut config = format!("user = {}\n", curl::quoted(&user));
+        for header in headers {
+            config.push_str(&format!("header = {}\n", curl::quoted(header)));
+        }
         curl::run(&all, &format!("https://{host}/{query}"), &config).map_err(tool)
     }
 
     /// What COS holds of the bucket `bucket`.
     fn bucket(&self, bucket: &str) -> Result<Bucket, Fault> {
-        match self.cos(bucket, &["--head"], "")?.status {
+        match self.cos(bucket, &["--head"], &[], "")?.status {
             404 => return Ok(Bucket::Missing),
             403 => return Ok(Bucket::Forbidden),
             200 => {}
@@ -140,7 +150,7 @@ impl Client<'_> {
                 )));
             }
         }
-        let tagging = self.cos(bucket, &[], "?tagging")?;
+        let tagging = self.cos(bucket, &[], &[], "?tagging")?;
         match tagging.status {
             200 => Ok(Bucket::Found(cloud::bucket_tags(&tagging.body))),
             404 => Ok(Bucket::Found(Vec::new())),
@@ -157,7 +167,7 @@ impl Client<'_> {
             cloud::TAG_KEY,
             tag.replace('/', "%2F")
         );
-        let answered = self.cos(bucket, &["--request", "PUT", "--header", &header], "")?;
+        let answered = self.cos(bucket, &["--request", "PUT"], &[&header], "")?;
         if answered.status == 200 {
             return Ok(());
         }
