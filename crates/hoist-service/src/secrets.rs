@@ -13,6 +13,7 @@ use hoist_core::{
     config::Config,
     secrets::{self, Boot, Reference},
 };
+use opcore::core::{Core, Wasm};
 
 use crate::curl;
 
@@ -24,15 +25,25 @@ pub trait Vault {
 }
 
 /// 1Password, through opcore, signed in to one vault; each item read once.
-pub struct OnePassword {
-    client: opcore::Client,
+pub struct OnePassword<C: Core = Wasm> {
+    client: opcore::Client<C>,
     items: BTreeMap<String, Option<opcore::Item>>,
 }
 
 impl OnePassword {
     /// Signs in with the service account `token` to the vault `vault`.
     pub fn sign_in(token: &str, vault: &str) -> Result<OnePassword, Fault> {
-        let client = opcore::Client::sign_in(token, vault).map_err(|error| Fault {
+        OnePassword::signed_in(opcore::Client::sign_in(token, vault), vault)
+    }
+}
+
+impl<C: Core> OnePassword<C> {
+    /// The vault `vault` read through `client`, or why it did not sign in.
+    fn signed_in(
+        client: Result<opcore::Client<C>, opcore::Error>,
+        vault: &str,
+    ) -> Result<OnePassword<C>, Fault> {
+        let client = client.map_err(|error| Fault {
             code: Refusal::Credentials,
             message: format!("1Password: {error}"),
             fix: format!(
@@ -47,7 +58,7 @@ impl OnePassword {
     }
 }
 
-impl Vault for OnePassword {
+impl<C: Core> Vault for OnePassword<C> {
     fn read(&mut self, reference: &Reference) -> Result<Option<String>, String> {
         if !self.items.contains_key(&reference.item) {
             let item = match self.client.get(&reference.item) {
@@ -305,6 +316,11 @@ fn exec(_process: Command, program: &str) -> Answer {
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::Cell, rc::Rc};
+
+    use opcore::core::Failure;
+    use serde_json::{Value, json};
+
     use super::*;
 
     /// A vault of `(reference, value)` pairs.
@@ -382,6 +398,82 @@ mod tests {
         let bindings = bindings([("A", "op://shop/a/b")].into_iter());
         let faults = read_all(&bindings, &mut Down).unwrap_err();
         assert_eq!(faults[0].code, Refusal::Tool);
+    }
+
+    /// A 1Password Core whose one vault, `shop`, holds one item, `postgres`,
+    /// with the field `url`; it counts the items read, and fails every item
+    /// call once `down`.
+    #[derive(Clone, Default)]
+    struct StandinCore {
+        reads: Rc<Cell<usize>>,
+        down: Rc<Cell<bool>>,
+    }
+
+    impl Core for StandinCore {
+        fn init_client(&mut self, _: &str) -> Result<String, Failure> {
+            Ok(String::from("1"))
+        }
+
+        fn invoke(&mut self, invocation: &str) -> Result<String, Failure> {
+            let call: Value = serde_json::from_str(invocation).unwrap();
+            let item = opcore::Item {
+                id: String::from("i1"),
+                title: String::from("postgres"),
+                fields: vec![opcore::ItemField {
+                    title: String::from("url"),
+                    value: String::from(VALUE),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let answer = match call["invocation"]["parameters"]["name"].as_str().unwrap() {
+                "VaultsList" => json!([{ "id": "v1", "title": "shop" }]),
+                _ if self.down.get() => {
+                    return Err(Failure::Trap(String::from("network unreachable")));
+                }
+                "ItemsList" => json!([item]),
+                "ItemsGetAll" => {
+                    self.reads.set(self.reads.get() + 1);
+                    json!({ "individualResponses": [{ "content": item }] })
+                }
+                other => panic!("{other} is not a call hoist makes"),
+            };
+            Ok(answer.to_string())
+        }
+
+        fn release_client(&mut self, _: &str) {}
+    }
+
+    fn sign_in(core: &StandinCore, vault: &str) -> Result<OnePassword<StandinCore>, Fault> {
+        let client = opcore::Client::with_core(core.clone(), "ops_standin", vault);
+        OnePassword::signed_in(client, vault)
+    }
+
+    #[test]
+    fn a_sign_in_that_fails_is_a_credentials_fault_naming_the_vault() {
+        let Err(fault) = sign_in(&StandinCore::default(), "other") else {
+            panic!("signed in to a vault the account does not see");
+        };
+        assert_eq!(fault.code, Refusal::Credentials);
+        assert!(fault.message.contains("`other`"), "{}", fault.message);
+        assert!(fault.fix.contains(secrets::TOKEN), "{}", fault.fix);
+        assert!(fault.fix.contains("the vault other"), "{}", fault.fix);
+    }
+
+    #[test]
+    fn onepassword_reads_an_item_once_and_tells_missing_from_unreadable() {
+        let core = StandinCore::default();
+        let mut vault = sign_in(&core, "shop").ok().unwrap();
+        let mut read = |text| vault.read(&Reference::parse(text).unwrap());
+        assert_eq!(read("op://shop/postgres/url"), Ok(Some(VALUE.into())));
+        assert_eq!(read("op://shop/postgres/password"), Ok(None));
+        assert_eq!(core.reads.get(), 1);
+        assert_eq!(read("op://shop/absent/url"), Ok(None));
+        core.down.set(true);
+        assert_eq!(
+            read("op://shop/unread/url"),
+            Err(String::from("network unreachable"))
+        );
     }
 
     #[test]
