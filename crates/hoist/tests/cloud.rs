@@ -68,6 +68,7 @@ impl Account {
             .env("FAKE_CURL_STATE", self.dir.join("state.json"))
             .env("FAKE_CURL_LOG", self.dir.join("curl.log"))
             .env("FAKE_OPTOKENS_LOG", self.dir.join("optokens.log"))
+            .env("FAKE_OPTOKENS_STATE", self.dir.join("optokens.json"))
             .env("HOIST_POLL_MS", "1");
         // A coverage run (slimfit's) names where the binary writes what it
         // ran; without it the binary's coverage is lost to the test.
@@ -260,7 +261,8 @@ fn apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own() {
     let kept = std::fs::read_to_string(account.dir.join("optokens.log")).unwrap();
     assert_eq!(
         kept,
-        "put shop --field-from-stdin POSTGRES_PASSWORD_INTL --now\n20\n"
+        "get shop --field POSTGRES_PASSWORD_INTL --fresh\n0\n\
+         put shop --field-from-stdin POSTGRES_PASSWORD_INTL --now\n20\n"
     );
     // curl's command line holds only how to call: every header, body and
     // the key are on its stdin.
@@ -325,6 +327,7 @@ fn apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own() {
             "bin",
             "curl.log",
             "hoist.toml",
+            "optokens.json",
             "optokens.log",
             "state.json"
         ]
@@ -605,35 +608,57 @@ fn a_cloud_out_of_reach_is_a_tool_fault_and_exits_11() {
 #[test]
 fn no_postgres_is_made_while_its_password_cannot_be_kept() {
     let account = Account::new("password");
-    let (answer, code) = account.run(
-        &["apply", "--region", "intl"],
-        &[("FAKE_OPTOKENS_FAULT", "offline")],
-    );
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("tool"), 11),
-        "{answer}"
-    );
-    let message = answer["error"].as_str().unwrap();
-    assert!(
-        message.contains("written before it: CreateVpc shop-intl"),
-        "{message}"
-    );
-    assert!(!account.written().contains(&String::from("CreateInstances")));
-    // Applied again once optokens reaches 1Password, it goes on from there.
+    let kept = || std::fs::read_to_string(account.dir.join("optokens.json")).ok();
+    // 1Password out of reach at the read, then only at the write.
+    for (fault, said, writes) in [
+        ("offline", "vault_failed", "CreateVpc shop-intl"),
+        ("staged", "not pushed to 1Password", "CreateListener"),
+    ] {
+        let (answer, code) = account.run(
+            &["apply", "--region", "intl"],
+            &[("FAKE_OPTOKENS_FAULT", fault)],
+        );
+        assert_eq!(
+            (answer["faults"][0]["code"].as_str(), code),
+            (Some("tool"), 11),
+            "{answer}"
+        );
+        let message = answer["error"].as_str().unwrap();
+        assert!(message.contains(said), "{message}");
+        assert!(
+            message.contains(&format!("written before it: {writes}")),
+            "{message}"
+        );
+        assert!(!account.written().contains(&String::from("CreateInstances")));
+        // Not read is not missing: none is made while one may be kept.
+        assert_eq!(kept().is_some(), fault == "staged");
+    }
+    let staged = kept();
+    // Applied again once optokens reaches 1Password, it goes on from there:
+    // the Postgres is made, and the cloud's answer lost.
+    account.forget();
+    let lost = [("FAKE_CURL_FAULT", "lost")];
+    let (answer, code) = account.run(&["apply", "--region", "intl"], &lost);
+    assert_eq!(code, 11, "{answer}");
+    let fix = answer["faults"][0]["fix"].as_str().unwrap();
+    assert!(fix.contains("run `hoist plan` until it shows"), "{fix}");
+    assert_eq!(account.written(), ["CreateInstances"]);
+    let password = |account: &Account| {
+        let made = account.writes().into_iter();
+        let mut made = made.filter(|write| write["action"] == "CreateInstances");
+        made.next().unwrap()["body"]["AdminPassword"].clone()
+    };
+    let first = password(&account);
+    // Run again while the cloud does not show the Postgres it made: the
+    // second takes the password kept, which is never written over.
+    account.seed("ap-singapore", "databases", json!([]));
     account.forget();
     let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
     assert_eq!(code, 0, "{answer}");
-    // The load balancer runs by now, so its listener comes first.
-    assert_eq!(
-        account.written(),
-        [
-            "CreateListener",
-            "CreateAutoScalingGroup",
-            "CreateInstances",
-            "PUT"
-        ]
-    );
+    assert_eq!(account.written(), ["CreateInstances", "PUT"]);
+    assert_eq!(password(&account), first);
+    assert_eq!(kept(), staged);
+    assert!(staged.unwrap().contains(first.as_str().unwrap()));
 }
 
 #[test]
