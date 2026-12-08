@@ -19,7 +19,17 @@
       "reason": "tencent.rs:633 (* to + in on_instance's polling budget): either budget is at least 3,600 reads, so only a task still running past ~3,720 reads tells them apart; through the curl stand-in, one process per read, no such test is fast"
     }
   ],
-  "kept": [],
+  "kept": [
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back",
+      "kind": "slow-test",
+      "hash": "09eea5f30cdadb53",
+      "seconds": 0.94,
+      "suite_seconds": 14.487,
+      "reason": "Its time is real processes: the real binary runs apply, a release whose 5xx ratio passes, one over its bound with its roll back, and status, each cloud call a curl it spawns. Each run is asserted or makes what the next one needs."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 272,
