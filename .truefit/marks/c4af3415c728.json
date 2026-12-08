@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Of the creates, only the load balancer's takes an idempotency token, and only a launch configuration's, a scaling group's and a bucket's name is refused a second time.",
+  "source": "docs/adr/0007-one-apply-of-a-region-at-a-time.md:5",
+  "why": "It says how Tencent Cloud's API answers, not what hoist promises"
+}

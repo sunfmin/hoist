@@ -131,7 +131,9 @@ enum Command {
     ///
     /// Run it after `hoist plan` shows what it will do; it makes resources that cost money (instances, a CLB, a Postgres). It reads and writes as `hoist plan` reads, region after region (`--region` for one). Each round reads the region again, plans it, and makes the next step's one call, so a run stopped midway is finished by running it again; while a resource is being made (a CLB, a Postgres) it waits, `HOIST_POLL_MS` milliseconds between reads (5000), what needs it. Applied to a cloud that matches the file, it makes no write.
     ///
-    /// It changes only what carries hoist's tag. A `foreign` resource is never changed, a `delete` step never taken, a `manual` one left for a person. A Postgres is made with the administrator `hoist` and a password `apply` makes and keeps, before the Postgres is made, in the optokens Profile `secrets.profile`, Field `POSTGRES_PASSWORD_<REGION>` (`optokens put --now`). No instance runs a release until `hoist release` names one; the startup script `apply` writes starts the release the launch configuration names, so `apply` never changes which release runs.
+    /// Run one `apply` of a region at a time: two at once can each make the same resource, and lose the Postgres password. After one that was stopped, or whose `curl` failed in a create, the cloud may have made what it does not show yet: run `hoist plan` until it shows it, or a few minutes have passed, then `apply` again.
+    ///
+    /// It changes only what carries hoist's tag. A `foreign` resource is never changed, a `delete` step never taken, a `manual` one left for a person. A Postgres is made with the administrator `hoist` and the password in the optokens Profile `secrets.profile`, Field `POSTGRES_PASSWORD_<REGION>`; when there is none, `apply` makes one and keeps it there before the Postgres is made (`optokens put --now`). It never writes over one kept: to make a new Postgres with another, put that in the Field first (`optokens put <profile> --field-from-stdin <Field> --now`). No instance runs a release until `hoist release` names one; the startup script `apply` writes starts the release the launch configuration names, so `apply` never changes which release runs.
     ///
     /// It answers each region's writes, in order, and its steps after them, as `hoist plan` answers them:
     ///
@@ -148,7 +150,7 @@ enum Command {
     /// As `hoist plan`, and:
     ///
     /// - `cloud`: the cloud refused a write; the message names the writes made before it, and `apply` again goes on from them.
-    /// - `tool`: `curl` failed, or `optokens` could not keep the Postgres password (then no Postgres is made).
+    /// - `tool`: `curl` failed, or `optokens` could not read or keep the Postgres password (then no Postgres is made).
     /// - `unsettled`: a resource was still being made after its last read; run `hoist plan`, then `hoist apply` again.
     #[command(next_help_heading = "Run by the agent", verbatim_doc_comment)]
     Apply {

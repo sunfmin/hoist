@@ -1,0 +1,6 @@
+{
+  "kind": "counterexample",
+  "mark": "not",
+  "summary": "model apply breaks PostgresMadeOnce under its kept config 8dee7b2095f1 (models/ApplyMadeOnce.cfg)",
+  "why": "ADR 0007 does not promise it: one apply of a region at a time, and a rerun before the cloud shows a create may make it twice"
+}

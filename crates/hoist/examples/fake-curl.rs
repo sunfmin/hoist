@@ -20,7 +20,8 @@
 //!   (every API call answers `UnauthorizedOperation`), `refused` (every write
 //!   answers `InvalidParameterValue`), `terminate` (`TerminateInstances` answers
 //!   `InvalidInstanceId.NotFound`), `signature` (every API call answers
-//!   `AuthFailure.SignatureFailure`).
+//!   `AuthFailure.SignatureFailure`), `lost` (`CreateInstances` is made and
+//!   its answer lost: exits 28, as curl does when its time runs out).
 //! - `RunCommand` of TAT runs nothing: its task answers what the state's
 //!   `tat_output` holds (a text, `{"before": 0, "after": 0}` when there is
 //!   none) and exits `tat_exit` (0), after one read while running. An
@@ -107,6 +108,10 @@ fn main() -> ExitCode {
         &path,
         serde_json::to_string_pretty(&state).unwrap_or_default(),
     );
+    if fault == "lost" && log["action"] == "CreateInstances" {
+        eprintln!("curl: (28) Operation timed out");
+        return ExitCode::from(28);
+    }
     let out = request
         .write_out
         .replace("\\n", "\n")

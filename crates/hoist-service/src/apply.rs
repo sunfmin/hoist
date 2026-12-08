@@ -109,20 +109,37 @@ fn take(client: &Client, call: Call) -> Result<(), Fault> {
             api: Api::CreateInstances,
             mut body,
         } => {
-            let password = cloud::password(&random()?);
             let Secrets::Optokens { profile, .. } = &client.config.secrets;
-            keep(
-                profile,
-                &cloud::password_field(&client.region.name),
-                &password,
-            )?;
+            let field = cloud::password_field(&client.region.name);
+            let password = match kept(profile, &field)? {
+                Some(password) => password,
+                None => {
+                    let password = cloud::password(&random()?);
+                    keep(profile, &field, &password)?;
+                    password
+                }
+            };
             if let Body::Object(fields) = &mut body {
                 fields.insert(String::from("AdminPassword"), Body::Text(password));
             }
-            client.call(Api::CreateInstances, &body).map(drop)
+            write(client, Api::CreateInstances, &body)
         }
-        Call::Api { api, body } => client.call(api, &body).map(drop),
+        Call::Api { api, body } => write(client, api, &body),
     }
+}
+
+/// Makes the write `api`. One that got no answer may have been made: its
+/// fix is to look before `apply` makes it again.
+fn write(client: &Client, api: Api, body: &Body) -> Result<(), Fault> {
+    client.call(api, body).map(drop).map_err(|mut fault| {
+        if fault.code == Refusal::Tool {
+            fault.fix = format!(
+                "the cloud may have made it: run `hoist plan` until it shows what {} makes, or for a few minutes, then `hoist apply` again",
+                api.action()
+            );
+        }
+        fault
+    })
 }
 
 /// 32 random bytes, from the system.
@@ -141,16 +158,48 @@ fn random() -> Result<Vec<u8>, Fault> {
 /// The program the Postgres password is kept with.
 const OPTOKENS: &str = "optokens";
 
+/// The fault of `optokens <said>`, which could not read or write `profile`.
+fn refused(profile: &str, said: String) -> Fault {
+    Fault {
+        code: Refusal::Tool,
+        message: format!("{OPTOKENS} {said}"),
+        fix: format!(
+            "see that `{OPTOKENS} list --fresh` runs here and can write the Profile {profile}, then run apply again"
+        ),
+    }
+}
+
+/// The value 1Password holds now in the Field `field` of the optokens
+/// Profile `profile`: none only when optokens says there is none, so a
+/// password kept, by this run or one before it, is never written over.
+fn kept(profile: &str, field: &str) -> Result<Option<String>, Fault> {
+    let failed = |said: &str| refused(profile, format!("get {profile} --field {field}: {said}"));
+    let mut command = Command::new(OPTOKENS);
+    command.args(["get", profile, "--field", field, "--fresh"]);
+    let output = curl::piped(&mut command, "").map_err(|error| failed(&error.to_string()))?;
+    if output.status.success() {
+        return match String::from_utf8(output.stdout) {
+            Ok(value) if !value.is_empty() => Ok(Some(value)),
+            _ => Err(failed("it answered no text")),
+        };
+    }
+    // A `warning:` line may come before the error object.
+    let said = String::from_utf8_lossy(&output.stderr);
+    let error = said.find('{').and_then(|at| said.get(at..)).unwrap_or("");
+    let error: Value = serde_json::from_str(error).unwrap_or(Value::Null);
+    match error.pointer("/error/0/kind").and_then(Value::as_str) {
+        Some("not_found" | "no_such_field") => Ok(None),
+        _ => Err(failed(said.trim())),
+    }
+}
+
 /// Keeps `value` in the optokens Profile `profile`, as its Field `field`,
 /// pushed to 1Password before it answers: before the Postgres that takes
 /// it is made, so the password is never lost.
 fn keep(profile: &str, field: &str, value: &str) -> Result<(), Fault> {
-    let failed = |said: String| Fault {
-        code: Refusal::Tool,
-        message: format!("{OPTOKENS} put {profile} --field-from-stdin {field}: {said}"),
-        fix: format!(
-            "see that `{OPTOKENS} list` runs here and can write the Profile {profile}, then run apply again"
-        ),
+    let failed = |said: String| {
+        let said = format!("put {profile} --field-from-stdin {field}: {said}");
+        refused(profile, said)
     };
     let mut command = Command::new(OPTOKENS);
     command.args(["put", profile, "--field-from-stdin", field, "--now"]);

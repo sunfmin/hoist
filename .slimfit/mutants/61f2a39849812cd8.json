@@ -1,0 +1,47 @@
+{
+  "tree": "0583024b9ab872bbd562e3c0d9f2420c180d9b1b+b6f4df615cbe101c",
+  "picker": "codex:01a2564c-44db-7060-bbb2-2c42ed65afb5:default",
+  "author": "claude-code:c2942b28-d2e5-54d6-9784-79eb929a31b6:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/cloud.rs:452:29: replace && with || in tagged",
+        "why": "Empty-account planning and reapply with hoist's own tags may miss a resource whose ownership tag matches only the key or only the value.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/migrate.rs:324:49: replace match guard !faults.is_empty() with true in answered",
+        "why": "The merged migration test covers a refusal with one fault and a plain-text failure, leaving a structured refusal with an empty fault list untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/release.rs:159:32: replace match guard requests < MIN_REQUESTS with false in errors",
+        "why": "Both measured rollout cases use 2,000 requests, so they can pass even if a sample below the minimum is treated as measured.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/rollout.rs:275:22: replace match guard ran.exit == 0 with true in drain",
+        "why": "The merged rollout cases exercise readiness and 5xx failures, so accepting a nonzero exit from the drain command could go unnoticed.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/hoist/tests/cloud.rs:202: plan_of_an_empty_account_creates_every_resource_and_writes_nothing",
+      "crates/hoist/tests/cloud.rs:262: apply_makes_the_region_and_applied_again_writes_nothing",
+      "crates/hoist/tests/cloud.rs:308: hoist_keeps_no_state_of_its_own",
+      "crates/hoist/tests/cloud.rs:786: migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it",
+      "crates/hoist/tests/cloud.rs:841: a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated",
+      "crates/hoist/tests/cloud.rs:987: release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing",
+      "crates/hoist/tests/cloud.rs:1068: a_release_whose_instances_are_not_ready_in_time_is_rolled_back",
+      "crates/hoist/tests/cloud.rs:1105: a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back",
+      "crates/hoist/tests/cloud.rs:1141: rollback_rolls_the_release_before_back_on"
+    ]
+  },
+  "added_lines": 13
+}
