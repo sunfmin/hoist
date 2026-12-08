@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Which release the scaling group runs, and rolling it out, stay `apply`'s and later work; `migrate` changes only the store.",
+  "source": "docs/adr/0004-migrations-run-once-before-the-release.md:17"
+}

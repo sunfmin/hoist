@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "It scales the group out by a batch, waits for each new instance to pass the load balancer's check of `/readyz`, then takes each old one out of the load balancer, stops its service (SIGTERM, at most 90 seconds), and removes it.",
+  "source": "docs/adr/0005-releases-roll-a-batch-at-a-time.md:10"
+}

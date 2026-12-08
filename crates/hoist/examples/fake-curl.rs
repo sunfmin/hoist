@@ -1,7 +1,7 @@
 //! Stand-in for `curl` as hoist runs it (crates/hoist-service/src/curl.rs):
 //!
 //!   curl --silent --show-error --max-time N --config - --write-out '\n%{http_code}'
-//!        [--aws-sigv4 P] [--head] [--request M] [--header H] <url>
+//!        [--aws-sigv4 P] [--head] [--request M] <url>
 //!
 //! its headers, body and user on stdin as curl config. It answers Tencent
 //! Cloud's API (`<service>[.intl].tencentcloudapi.com`, the action in
@@ -14,7 +14,8 @@
 //! - `FAKE_CURL_STATE`: the state file (default `fake-curl-state.json` in
 //!   the directory it runs in); none there is an empty account.
 //! - `FAKE_CURL_LOG`: a file each call appends one JSON line to: `host`,
-//!   `action` (or COS's `method` and `url`), `region`, `body`.
+//!   `action` (or COS's `method` and `url`), `region`, `body`, and `args`,
+//!   its command line.
 //! - `FAKE_CURL_FAULT`: `unreachable` (exits 6, as curl does), `unauthorized`
 //!   (every API call answers `UnauthorizedOperation`), `refused` (every write
 //!   answers `InvalidParameterValue`), `terminate` (`TerminateInstances` answers
@@ -58,9 +59,6 @@ fn main() -> ExitCode {
         match word.as_str() {
             "--head" => request.method = String::from("HEAD"),
             "--request" => request.method = words.next().cloned().unwrap_or_default(),
-            "--header" => request
-                .headers
-                .push(words.next().cloned().unwrap_or_default()),
             "--write-out" => request.write_out = words.next().cloned().unwrap_or_default(),
             "--aws-sigv4" | "--max-time" | "--config" => {
                 words.next();
@@ -94,11 +92,12 @@ fn main() -> ExitCode {
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
         .unwrap_or_else(|| json!({}));
-    let (status, body, log) = if host.ends_with(".myqcloud.com") {
+    let (status, body, mut log) = if host.ends_with(".myqcloud.com") {
         cos(&mut state, &request, &host)
     } else {
         api(&mut state, &request, &host, &fault)
     };
+    log["args"] = json!(args);
     if let Ok(file) = env::var("FAKE_CURL_LOG")
         && let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(file)
     {

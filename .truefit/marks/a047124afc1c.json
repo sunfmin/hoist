@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The instance needs the network to GitHub (hoist's and the release's archives) and to 1Password, as every instance of the scaling group does.",
+  "source": "docs/adr/0004-migrations-run-once-before-the-release.md:16",
+  "why": "what the instance needs of its network, not what hoist does"
+}

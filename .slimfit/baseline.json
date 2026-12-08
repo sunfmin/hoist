@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5174,
-      "test_lines": 3819,
-      "tests": 116,
+      "prod_lines": 5123,
+      "test_lines": 4211,
+      "tests": 122,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3170,
+      "covered_lines": 3231,
       "uncovered_lines": 11
     }
   },
@@ -19,21 +19,19 @@
       "reason": "tencent.rs:633 (* to + in on_instance's polling budget): either budget is at least 3,600 reads, so only a task still running past ~3,720 reads tells them apart; through the curl stand-in, one process per read, no such test is fast"
     }
   ],
-  "kept": [
+  "kept": [],
+  "kept_levels": [
     {
       "suite": "rust",
-      "test": "hoist::cloud::a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back",
-      "kind": "slow-test",
-      "hash": "09eea5f30cdadb53",
-      "seconds": 0.94,
-      "suite_seconds": 14.487,
-      "reason": "Its time is real processes: the real binary runs apply, a release whose 5xx ratio passes, one over its bound with its roll back, and status, each cloud call a curl it spawns. Each run is asserted or makes what the next one needs."
+      "metric": "uncovered_lines",
+      "level": 251.0,
+      "reason": "The rise from the skeleton's 11 bought plan and apply, secrets, migrate and release on Tencent Cloud. Tests of their failure paths brought it from 251 to 145 lines; the level kept is the median of the last 5 landings, which still holds those from before. What is left is proposed span by span as uncovered tasks."
     }
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 272,
-      "test_seconds": 14.52
+      "uncovered_lines": 140,
+      "test_seconds": 15.171
     }
   }
 }

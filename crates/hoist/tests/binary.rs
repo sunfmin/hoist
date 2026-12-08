@@ -55,6 +55,23 @@ fn doctor_names_missing_credentials_with_their_fix() {
 }
 
 #[test]
+fn doctor_names_a_missing_curl_with_its_fix() {
+    let mut command = binary(&["doctor"]);
+    command
+        .env("PATH", scratch("doctor-no-curl"))
+        .env("TENCENTCLOUD_SECRET_ID", "standin-id")
+        .env("TENCENTCLOUD_SECRET_KEY", "standin-key");
+    let (answer, code) = run(command);
+    assert_eq!(code, 0);
+    let findings = answer["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{answer}");
+    let finding = findings[0]["finding"].as_str().unwrap();
+    assert!(finding.contains("`curl` does not run"), "{finding}");
+    let fix = findings[0]["fix"].as_str().unwrap();
+    assert!(fix.contains("install curl"), "{fix}");
+}
+
+#[test]
 fn version_answers_the_release_it_was_built_as() {
     let output = Command::new(BINARY).arg("--version").output().unwrap();
     let version = option_env!("HOIST_RELEASE");
@@ -284,4 +301,70 @@ fn secrets_run_refuses_an_env_that_is_not_a_binding() {
         (Some("usage"), 2),
         "{answer}"
     );
+}
+
+#[test]
+fn secrets_run_refuses_two_vaults_and_no_command() {
+    let two = [
+        "secrets",
+        "run",
+        "--env",
+        "A=op://shop/a/b",
+        "--env",
+        "B=op://other/a/b",
+        "--",
+        "/bin/true",
+    ];
+    for (args, said) in [
+        (&two[..], "B names a vault other than shop"),
+        (&["secrets", "run"], "no command to run"),
+    ] {
+        let (answer, code) = run(binary(args));
+        assert_eq!(
+            (answer["faults"][0]["code"].as_str(), code),
+            (Some("usage"), 2),
+            "{answer}"
+        );
+        assert!(answer["error"].as_str().unwrap().contains(said), "{answer}");
+    }
+}
+
+/// The token is the startup script's alone: with none there, the command is
+/// not run, whatever `HOIST_OP_TOKEN` holds.
+#[test]
+fn secrets_run_without_a_token_at_its_url_runs_nothing() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("token-url");
+    let curl = dir.join("curl");
+    let ran = dir.join("ran");
+    for (printed, said) in [
+        ("missing\\n404", "answered HTTP 404"),
+        ("#!/bin/sh\\n200", "holds no token"),
+    ] {
+        let script = format!("#!/bin/sh\nwhile read -r _; do :; done\nprintf '{printed}'\n");
+        std::fs::write(&curl, script).unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let mut command = binary(&[
+            "secrets",
+            "run",
+            "--token-url",
+            "http://metadata.standin/user-data",
+            "--env",
+            "A=op://shop/a/b",
+            "--",
+            "/usr/bin/touch",
+        ]);
+        command
+            .arg(&ran)
+            .env("PATH", &dir)
+            .env("HOIST_OP_TOKEN", "ops_standin");
+        let (answer, code) = run(command);
+        assert_eq!(
+            (answer["faults"][0]["code"].as_str(), code),
+            (Some("credentials"), 9),
+            "{answer}"
+        );
+        assert!(answer["error"].as_str().unwrap().contains(said), "{answer}");
+        assert!(!ran.exists());
+    }
 }
