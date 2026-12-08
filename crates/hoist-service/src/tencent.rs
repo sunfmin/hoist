@@ -1,37 +1,35 @@
-//! Tencent Cloud, for `plan` and `apply`: each region read into a `Seen`,
-//! planned by `hoist_core::cloud`, and, for `apply`, converged one write
-//! at a time, reading the region again after each.
+//! One region on Tencent Cloud, as `apply`, `one_off` and `rollout` reach
+//! it: a signed call and the field read of its answer (`Client`), all the
+//! region holds (`see`), and a script run on one of its instances
+//! (`invoke`). How a call is signed and sent, what each API answers, and
+//! the waits between reads stay in here.
 
 use std::{
-    io::Read,
-    process::Command,
-    thread,
+    env, thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hoist_core::{
-    Fault, Refusal, RegionApplied, RegionMigrated, RegionPlan, Write,
-    cloud::{self, Api, Body, Bucket, Call, Next, Seen, Step},
-    config::{self, Config, Region, Secrets},
-    migrate::{self, OneOff, Versions},
-    release,
+    Fault, Refusal,
+    cloud::{self, Api, Body, Bucket, Seen},
+    config::{self, Config, Region},
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use crate::{curl, secrets::Script, tc3};
+use crate::{curl, tc3};
 
 /// The environment variable that sets how long `apply` waits, in
 /// milliseconds, before it reads a region again while a resource is being
 /// made.
-pub const POLL: &str = "HOIST_POLL_MS";
+const POLL: &str = "HOIST_POLL_MS";
 
 /// How long `apply` waits by default, in milliseconds.
 const POLL_DEFAULT: u64 = 5000;
 
 /// The most reads of a region one `apply` makes before it gives up.
-pub(crate) const ROUNDS: usize = 120;
+pub(crate) const ROUNDS: u64 = 120;
 
 /// The cloud's credentials, from the environment.
 pub struct Credentials {
@@ -39,10 +37,14 @@ pub struct Credentials {
     pub secret_key: String,
 }
 
-/// One region's calls: its cloud, its location, and the credentials.
+/// One region of a service, as a command reaches it: all that a call to its
+/// cloud, or a wait for it, needs.
 pub(crate) struct Client<'a> {
+    pub config: &'a Config,
     pub region: &'a Region,
     pub credentials: &'a Credentials,
+    /// How long to wait before reading again what is not there yet.
+    pub poll: Duration,
 }
 
 impl Client<'_> {
@@ -51,9 +53,7 @@ impl Client<'_> {
     pub(crate) fn call(&self, api: Api, body: &Body) -> Result<Value, Fault> {
         let payload = serde_json::to_string(body).map_err(|error| tool(error.to_string()))?;
         let host = cloud::api_host(self.region.cloud, api.service());
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
+        let timestamp = now();
         let authorization = tc3::authorization(&tc3::Signed {
             secret_id: &self.credentials.secret_id,
             secret_key: &self.credentials.secret_key,
@@ -102,16 +102,49 @@ impl Client<'_> {
         Ok(response.clone())
     }
 
-    /// Calls `api` with `body` and reads its `field`, a list of `T`.
+    /// Calls `api` with `body` and reads the `field` of its answer; one it
+    /// does not answer is null.
+    pub(crate) fn field<T: DeserializeOwned>(
+        &self,
+        api: Api,
+        body: &Body,
+        field: &str,
+    ) -> Result<T, Fault> {
+        let response = self.call(api, body)?;
+        let value = response.get(field).cloned().unwrap_or(Value::Null);
+        serde_json::from_value(value).map_err(|error| {
+            tool(format!(
+                "{} answered what hoist cannot read: {error}",
+                api.action()
+            ))
+        })
+    }
+
+    /// `field`, a list of `T`: empty when the cloud answers null.
     pub(crate) fn list<T: DeserializeOwned>(
         &self,
         api: Api,
         body: &Body,
         field: &str,
     ) -> Result<Vec<T>, Fault> {
-        let response = self.call(api, body)?;
-        read(api, response.get(field).cloned().unwrap_or(Value::Null))
+        self.field(api, body, field)
             .map(|list: Option<Vec<T>>| list.unwrap_or_default())
+    }
+
+    /// Asks `read` until it answers something, waiting `poll` after each
+    /// time it does not: none after `rounds` of them.
+    pub(crate) fn until<T>(
+        &self,
+        rounds: u64,
+        read: impl Fn() -> Result<Option<T>, Fault>,
+    ) -> Result<Option<T>, Fault> {
+        for _ in 0..rounds {
+            if let Some(found) = read()? {
+                return Ok(Some(found));
+            }
+            thread::sleep(self.poll);
+        }
+        Ok(None)
     }
 
     /// Runs curl against COS for `bucket`: `args` choose the request.
@@ -151,7 +184,7 @@ impl Client<'_> {
     }
 
     /// Creates the bucket `bucket`, tagged `tag`.
-    fn create_bucket(&self, bucket: &str, tag: &str) -> Result<(), Fault> {
+    pub(crate) fn create_bucket(&self, bucket: &str, tag: &str) -> Result<(), Fault> {
         let header = format!(
             "x-cos-tagging: {}={}",
             cloud::TAG_KEY,
@@ -173,14 +206,11 @@ impl Client<'_> {
     }
 }
 
-/// `value`, as the `T` `api` answers.
-pub(crate) fn read<T: DeserializeOwned>(api: Api, value: Value) -> Result<T, Fault> {
-    serde_json::from_value(value).map_err(|error| {
-        tool(format!(
-            "{} answered what hoist cannot read: {error}",
-            api.action()
-        ))
-    })
+/// The seconds since the Unix epoch.
+pub(crate) fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// The fault of a program hoist runs.
@@ -206,9 +236,10 @@ fn describe(api: Api, filter: &str, value: &str) -> Body {
     Body::filter(filter, value, limit)
 }
 
-/// Reads what the cloud holds of `region` of `service`.
-pub(crate) fn see(service: &str, client: &Client) -> Result<Seen, Fault> {
+/// Reads what the cloud holds of the client's region.
+pub(crate) fn see(client: &Client) -> Result<Seen, Fault> {
     let region = client.region;
+    let service = &client.config.service;
     let name = config::resource_name(service, &region.name);
     let tag = cloud::tag_value(service, &region.name);
     let mut seen = Seen::default();
@@ -227,12 +258,8 @@ pub(crate) fn see(service: &str, client: &Client) -> Result<Seen, Fault> {
             "SecurityGroupId",
             Body::text(&group.security_group_id),
         )]);
-        let response = client.call(api, &body)?;
-        let set = response
-            .get("SecurityGroupPolicySet")
-            .cloned()
-            .unwrap_or(Value::Null);
-        seen.rules = read::<Option<cloud::Rules>>(api, set)?.unwrap_or_default();
+        let rules: Option<cloud::Rules> = client.field(api, &body, "SecurityGroupPolicySet")?;
+        seen.rules = rules.unwrap_or_default();
     }
     let api = Api::DescribeLaunchConfigurations;
     let body = describe(api, "launch-configuration-name", &name);
@@ -267,201 +294,29 @@ pub(crate) fn see(service: &str, client: &Client) -> Result<Seen, Fault> {
         ]);
         seen.classes = client.list(api, &body, "ClassInfoSet")?;
     }
-    let api = Api::GetUserAppId;
-    let response = client.call(api, &Body::object(Vec::new()))?;
-    seen.app_id = read(api, response.get("AppId").cloned().unwrap_or(Value::Null))?;
+    seen.app_id = client.field(Api::GetUserAppId, &Body::object(Vec::new()), "AppId")?;
     let bucket = cloud::bucket_name(&region.bucket.name, seen.app_id);
     seen.bucket = client.bucket(&bucket)?;
     Ok(seen)
 }
 
-/// The steps of a plan, without their calls.
-fn steps(planned: &[cloud::Planned]) -> Vec<Step> {
-    planned.iter().map(|item| item.step.clone()).collect()
-}
-
-/// The plan of `region` from what was read of it: its startup script
-/// starts the release its launch configuration names, so `apply` keeps
-/// what `release` rolled out.
-fn planned(config: &Config, region: &Region, seen: &Seen, script: &Script) -> Vec<cloud::Planned> {
-    let running = release::running(&config.service, region, seen);
-    let user_data = script.of(running.current.as_deref());
-    cloud::plan(&config.service, &config.binary, region, seen, &user_data)
-}
-
-/// `plan` of one region.
-pub fn plan(
-    config: &Config,
-    region: &Region,
-    credentials: &Credentials,
-    script: &Script,
-) -> Result<RegionPlan, Fault> {
-    let client = Client {
-        region,
-        credentials,
-    };
-    let seen = see(&config.service, &client)?;
-    let planned = planned(config, region, &seen, script);
-    Ok(RegionPlan {
-        region: region.name.clone(),
-        location: region.location.clone(),
-        steps: steps(&planned),
-    })
-}
-
-/// `apply` of one region: each round reads it, plans it, and takes the
-/// next step's call, until nothing is left to take.
-pub fn apply(
-    config: &Config,
-    region: &Region,
-    credentials: &Credentials,
-    script: &Script,
-    poll: Duration,
-) -> Result<RegionApplied, Fault> {
-    let client = Client {
-        region,
-        credentials,
-    };
-    let mut taken = Vec::new();
-    let mut writes: Vec<Write> = Vec::new();
-    for _ in 0..ROUNDS {
-        let seen = see(&config.service, &client).map_err(|fault| after(fault, &writes))?;
-        let planned = planned(config, region, &seen, script);
-        match cloud::next(&planned, &taken) {
-            Next::Done => {
-                return Ok(RegionApplied {
-                    region: region.name.clone(),
-                    location: region.location.clone(),
-                    writes,
-                    steps: steps(&planned),
-                });
-            }
-            Next::Wait => thread::sleep(poll),
-            Next::Take(item) => {
-                let Some(call) = item.call else { continue };
-                take(config, &client, call.clone()).map_err(|fault| after(fault, &writes))?;
-                taken.push((item.step.resource, item.step.name.clone()));
-                writes.push(Write {
-                    call: String::from(call.name()),
-                    resource: item.step.resource,
-                    name: item.step.name,
-                });
-            }
-        }
-    }
-    let message = format!(
-        "region {}: the cloud did not settle within {ROUNDS} reads",
-        region.name
-    );
-    Err(after(
-        Fault {
-            code: Refusal::Unsettled,
-            message,
-            fix: String::from("run `hoist plan` to see what is pending, then `hoist apply` again"),
-        },
-        &writes,
-    ))
-}
-
-/// `fault`, naming the writes made before it: `apply` again goes on from them.
-fn after(mut fault: Fault, writes: &[Write]) -> Fault {
-    if !writes.is_empty() {
-        let made: Vec<String> = writes
-            .iter()
-            .map(|write| format!("{} {}", write.call, write.name))
-            .collect();
-        fault.message = format!("{}; written before it: {}", fault.message, made.join(", "));
-    }
-    fault
-}
-
-/// Makes `call`.
-fn take(config: &Config, client: &Client, call: Call) -> Result<(), Fault> {
-    match call {
-        Call::CreateBucket { bucket, tag } => client.create_bucket(&bucket, &tag),
-        Call::Api {
-            api: Api::CreateInstances,
-            mut body,
-        } => {
-            let password = cloud::password(&random()?);
-            let Secrets::Optokens { profile, .. } = &config.secrets;
-            keep(
-                profile,
-                &cloud::password_field(&client.region.name),
-                &password,
-            )?;
-            if let Body::Object(fields) = &mut body {
-                fields.insert(String::from("AdminPassword"), Body::Text(password));
-            }
-            client.call(Api::CreateInstances, &body).map(drop)
-        }
-        Call::Api { api, body } => client.call(api, &body).map(drop),
-    }
-}
-
-/// 32 random bytes, from the system.
-fn random() -> Result<Vec<u8>, Fault> {
-    let mut bytes = vec![0; 32];
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut file| file.read_exact(&mut bytes))
-        .map_err(|error| Fault {
-            code: Refusal::Io,
-            message: format!("/dev/urandom: {error}"),
-            fix: String::from("run hoist where /dev/urandom can be read"),
-        })?;
-    Ok(bytes)
-}
-
-/// The program the Postgres password is kept with.
-const OPTOKENS: &str = "optokens";
-
-/// Keeps `value` in the optokens Profile `profile`, as its Field `field`,
-/// pushed to 1Password before it answers: before the Postgres that takes
-/// it is made, so the password is never lost.
-fn keep(profile: &str, field: &str, value: &str) -> Result<(), Fault> {
-    let failed = |said: String| Fault {
-        code: Refusal::Tool,
-        message: format!("{OPTOKENS} put {profile} --field-from-stdin {field}: {said}"),
-        fix: format!(
-            "see that `{OPTOKENS} list` runs here and can write the Profile {profile}, then run apply again"
-        ),
-    };
-    let mut command = Command::new(OPTOKENS);
-    command.args(["put", profile, "--field-from-stdin", field, "--now"]);
-    let output = curl::piped(&mut command, value).map_err(|error| failed(error.to_string()))?;
-    let answer: Value = serde_json::from_slice(&output.stdout).unwrap_or(Value::Null);
-    let pending = answer
-        .get("pending")
-        .and_then(Value::as_bool)
-        .unwrap_or(true);
-    if !output.status.success() || pending {
-        let said = String::from_utf8_lossy(&output.stdout);
-        return Err(failed(format!(
-            "{} (not pushed to 1Password: {})",
-            said.trim(),
-            output.status
-        )));
-    }
-    Ok(())
-}
-
-/// How long `apply` waits between reads while something is being made.
-pub fn poll(environment: Option<String>) -> Duration {
-    let millis = environment
+/// How long a command waits between reads while something is being made.
+pub fn poll() -> Duration {
+    let millis = env::var(POLL)
+        .ok()
         .and_then(|text| text.parse().ok())
         .unwrap_or(POLL_DEFAULT);
     Duration::from_millis(millis)
 }
 
 /// The credentials, or the fault naming what is missing.
-pub fn credentials(id: Option<String>, key: Option<String>) -> Result<Credentials, Fault> {
-    match (id, key) {
-        (Some(secret_id), Some(secret_key)) if !secret_id.is_empty() && !secret_key.is_empty() => {
-            Ok(Credentials {
-                secret_id,
-                secret_key,
-            })
-        }
+pub fn credentials() -> Result<Credentials, Fault> {
+    let set = |name| env::var(name).ok().filter(|value| !value.is_empty());
+    match (set(cloud::SECRET_ID), set(cloud::SECRET_KEY)) {
+        (Some(secret_id), Some(secret_key)) => Ok(Credentials {
+            secret_id,
+            secret_key,
+        }),
         _ => Err(Fault {
             code: Refusal::Credentials,
             message: format!(
@@ -476,158 +331,6 @@ pub fn credentials(id: Option<String>, key: Option<String>) -> Result<Credential
             ),
         }),
     }
-}
-
-/// The regions a command runs on: `only`, or every one in the file.
-pub fn regions<'a>(config: &'a Config, only: Option<&str>) -> Result<Vec<&'a Region>, Fault> {
-    let Some(only) = only else {
-        return Ok(config.regions.iter().collect());
-    };
-    match config.regions.iter().find(|region| region.name == only) {
-        Some(region) => Ok(vec![region]),
-        None => {
-            let names: Vec<&str> = config
-                .regions
-                .iter()
-                .map(|region| region.name.as_str())
-                .collect();
-            Err(Fault {
-                code: Refusal::Usage,
-                message: format!("--region {only} is not a region of {}", config::FILE),
-                fix: format!("give --region one of: {}", names.join(", ")),
-            })
-        }
-    }
-}
-
-/// What `migrate` runs in each region.
-pub struct Migration<'a> {
-    pub version: &'a str,
-    /// The one-off instance's user data, in base64.
-    pub user_data: &'a str,
-    /// The script its automation agent runs.
-    pub command: &'a str,
-    pub poll: Duration,
-}
-
-/// `migrate` of one region: makes the one-off instance, runs the migration
-/// on it, and terminates it, whatever the migration did.
-pub fn migrate(
-    config: &Config,
-    region: &Region,
-    credentials: &Credentials,
-    migration: &Migration,
-) -> Result<RegionMigrated, Vec<Fault>> {
-    let client = Client {
-        region,
-        credentials,
-    };
-    let seen = see(&config.service, &client).map_err(|fault| vec![fault])?;
-    let place = migrate::place(&config.service, region, &seen).map_err(|fault| vec![fault])?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let terminate_at = migrate::cloud_time(now + migrate::LIFETIME_SECS);
-    let body = migrate::run_instances(&OneOff {
-        service: &config.service,
-        region,
-        place: &place,
-        user_data: migration.user_data,
-        terminate_at: &terminate_at,
-    });
-    let api = Api::RunInstances;
-    let made = client.call(api, &body).map_err(|fault| vec![fault])?;
-    let ids: Vec<String> = read(
-        api,
-        made.get("InstanceIdSet").cloned().unwrap_or(Value::Null),
-    )
-    .map_err(|f| vec![f])?;
-    let Some(id) = ids.first() else {
-        return Err(vec![tool(String::from(
-            "RunInstances answered no instance",
-        ))]);
-    };
-    let ran = on_instance(&client, id, migration);
-    let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
-    let terminated = client.call(Api::TerminateInstances, &ids);
-    let mut faults = match ran {
-        Ok(versions) if terminated.is_ok() => {
-            return Ok(RegionMigrated {
-                region: region.name.clone(),
-                location: region.location.clone(),
-                version: String::from(migration.version),
-                versions,
-            });
-        }
-        Ok(_) => Vec::new(),
-        Err(faults) => faults,
-    };
-    if let Err(mut fault) = terminated {
-        fault.message = format!(
-            "the one-off instance {id} is not terminated, and terminates itself at {terminate_at}: {}",
-            fault.message
-        );
-        faults.push(fault);
-    }
-    Err(faults)
-}
-
-/// Waits for instance `id` to run and its automation agent to be online,
-/// runs the migration's command there, and reads its answer.
-fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versions, Vec<Fault>> {
-    let poll = migration.poll;
-    let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
-    let state = |api, set: &str, field: &str| -> Result<String, Fault> {
-        let response = client.call(api, &ids)?;
-        let first = response.get(set).and_then(|set| set.get(0));
-        Ok(first
-            .and_then(|item| item.get(field))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned())
-    };
-    let rounds = |what: &str| unsettled(&client.region.name, what);
-    let waits = [
-        (
-            Api::DescribeInstances,
-            "InstanceSet",
-            "InstanceState",
-            "RUNNING",
-            "the one-off instance did not run",
-        ),
-        (
-            Api::DescribeAutomationAgentStatus,
-            "AutomationAgentSet",
-            "AgentStatus",
-            "Online",
-            "the one-off instance's automation agent was not online",
-        ),
-    ];
-    for (api, set, field, want, what) in waits {
-        let mut reached = false;
-        for _ in 0..ROUNDS {
-            if state(api, set, field).map_err(|f| vec![f])? == want {
-                reached = true;
-                break;
-            }
-            thread::sleep(poll);
-        }
-        if !reached {
-            return Err(vec![rounds(what)]);
-        }
-    }
-    let ran =
-        invoke(client, id, migration.command, migrate::TIMEOUT_SECS, poll).map_err(|f| vec![f])?;
-    let Some(ran) = ran else {
-        return Err(vec![rounds("the migration did not end")]);
-    };
-    let last = ran
-        .printed
-        .lines()
-        .rev()
-        .find(|line| !line.trim().is_empty())
-        .and_then(|line| serde_json::from_str(line).ok());
-    migrate::answered(last, &ran.printed, &ran.ended)
 }
 
 /// What a command run through the automation agent did: what it printed,
@@ -646,7 +349,6 @@ pub(crate) fn invoke(
     id: &str,
     script: &str,
     timeout: u64,
-    poll: Duration,
 ) -> Result<Option<Ran>, Fault> {
     let body = Body::object(vec![
         ("Content", Body::Text(STANDARD.encode(script))),
@@ -656,12 +358,7 @@ pub(crate) fn invoke(
         ("Username", Body::text("root")),
         ("WorkingDirectory", Body::text("/root")),
     ]);
-    let invoked = client.call(Api::RunCommand, &body)?;
-    let invocation = invoked
-        .get("InvocationId")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
+    let invocation: String = client.field(Api::RunCommand, &body, "InvocationId")?;
     let tasks = Body::object(vec![
         (
             "Filters",
@@ -672,37 +369,24 @@ pub(crate) fn invoke(
         ),
         ("HideOutput", Body::Flag(false)),
     ]);
-    let most = timeout * 1000 / u64::try_from(poll.as_millis()).unwrap_or(1).max(1);
-    for _ in 0..(most + ROUNDS as u64) {
+    let most = timeout * 1000 / u64::try_from(client.poll.as_millis()).unwrap_or(1).max(1);
+    let task = client.until(most + ROUNDS, || {
         let api = Api::DescribeInvocationTasks;
-        let response = client.call(api, &tasks)?;
-        let task: Option<Task> = read(
-            api,
-            response
-                .get("InvocationTaskSet")
-                .and_then(|set| set.get(0))
-                .cloned()
-                .unwrap_or(Value::Null),
-        )?;
-        let Some(task) = task.filter(|task| !RUNNING.contains(&task.task_status.as_str())) else {
-            thread::sleep(poll);
-            continue;
-        };
-        let printed = STANDARD
-            .decode(task.task_result.output.as_bytes())
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
-        let ended = format!(
-            "ended {}, exit {}",
-            task.task_status, task.task_result.exit_code
-        );
-        return Ok(Some(Ran {
-            printed,
-            ended,
-            exit: task.task_result.exit_code,
-        }));
-    }
-    Ok(None)
+        let tasks: Vec<Task> = client.list(api, &tasks, "InvocationTaskSet")?;
+        let ended = |task: &Task| !RUNNING.contains(&task.task_status.as_str());
+        Ok(tasks.into_iter().next().filter(ended))
+    })?;
+    Ok(task.map(|task| {
+        let TaskResult { exit_code, output } = task.task_result;
+        Ran {
+            printed: STANDARD
+                .decode(output.as_bytes())
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default(),
+            ended: format!("ended {}, exit {exit_code}", task.task_status),
+            exit: exit_code,
+        }
+    }))
 }
 
 /// The statuses of an invocation's task that are not its end.
@@ -725,15 +409,6 @@ struct TaskResult {
     exit_code: i64,
     #[serde(default)]
     output: String,
-}
-
-/// The fault when `what` did not happen within the reads hoist makes.
-fn unsettled(region: &str, what: &str) -> Fault {
-    Fault {
-        code: Refusal::Unsettled,
-        message: format!("region {region}: {what} in time; the instance is terminated"),
-        fix: String::from("run `hoist migrate` again"),
-    }
 }
 
 #[cfg(test)]
