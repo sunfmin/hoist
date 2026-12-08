@@ -20,6 +20,14 @@
     }
   ],
   "kept": [],
+  "kept_levels": [
+    {
+      "suite": "rust",
+      "metric": "uncovered_lines",
+      "level": 251.0,
+      "reason": "The rise from the skeleton's 11 bought plan and apply, secrets, migrate and release on Tencent Cloud. Tests of their failure paths brought it from 251 to 145 lines; the level kept is the median of the last 5 landings, which still holds those from before. What is left is proposed span by span as uncovered tasks."
+    }
+  ],
   "measured": {
     "rust": {
       "uncovered_lines": 145,
