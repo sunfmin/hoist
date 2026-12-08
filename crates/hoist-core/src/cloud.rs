@@ -694,7 +694,8 @@ pub enum Action {
     Delete,
     /// Its name is taken by one without hoist's tag: never changed.
     Foreign,
-    /// It differs in a way `apply` does not change: `why` says what to do.
+    /// It differs in a way `apply` does not change, or was made more than
+    /// once: `why` says what to do.
     Manual,
 }
 
@@ -895,6 +896,32 @@ fn foreign_why(kind: &str, name: &str, tag: &str) -> String {
     )
 }
 
+/// Whether more than one of `items` is hoist's, by name and tag (ADR 0007):
+/// each is then a `manual` step, and the caller uses none of them, since
+/// which one is in use is a person's to say.
+fn made_twice<T: Named>(want: &Want, kind: Kind, items: &[T], steps: &mut Vec<Planned>) -> bool {
+    let mut ids = Vec::new();
+    for item in items {
+        if item.name() == want.name && tagged(item.tags(), &want.tag) {
+            ids.push(item.id());
+        }
+    }
+    if ids.len() < 2 {
+        return false;
+    }
+    let why = format!(
+        "made more than once: {} are each named {} with the tag {TAG_KEY}={}; hoist changes none of them: find the one in use, and delete the others by hand or take the tag off them",
+        ids.join(", "),
+        want.name,
+        want.tag
+    );
+    for id in ids {
+        let manual = step(kind, &want.name, Action::Manual, Some(id));
+        push(steps, said(manual, why.clone()), None);
+    }
+    true
+}
+
 /// The VPC the region uses: its id, and whether hoist may add to it.
 #[derive(Clone, Copy)]
 struct VpcUse<'a> {
@@ -903,6 +930,9 @@ struct VpcUse<'a> {
 }
 
 fn plan_vpc<'a>(want: &Want, seen: &'a Seen, steps: &mut Vec<Planned>) -> Option<VpcUse<'a>> {
+    if made_twice(want, Kind::Vpc, &seen.vpcs, steps) {
+        return None;
+    }
     match find(&seen.vpcs, &want.name, &want.tag) {
         Found::Ours(vpc) => {
             push(
@@ -1064,6 +1094,9 @@ impl WantRule {
 /// The security group: its id when it is hoist's. Then its rules: the
 /// file's ingress, and all egress.
 fn plan_group<'a>(want: &Want, seen: &'a Seen, steps: &mut Vec<Planned>) -> Option<&'a str> {
+    if made_twice(want, Kind::SecurityGroup, &seen.groups, steps) {
+        return None;
+    }
     let found = find(&seen.groups, &want.name, &want.tag);
     let id = match found {
         Found::Ours(group) => {
@@ -1282,6 +1315,9 @@ fn plan_balancer<'a>(
     vpc: Option<&str>,
     steps: &mut Vec<Planned>,
 ) -> Option<BalancerUse<'a>> {
+    if made_twice(want, Kind::LoadBalancer, &seen.balancers, steps) {
+        return None;
+    }
     match find(&seen.balancers, &want.name, &want.tag) {
         Found::Ours(balancer) => {
             let id = balancer.load_balancer_id.as_str();
@@ -1597,6 +1633,9 @@ fn plan_postgres(want: &Want, seen: &Seen, parts: &Parts, steps: &mut Vec<Planne
         );
         return;
     };
+    if made_twice(want, Kind::Postgres, &seen.databases, steps) {
+        return;
+    }
     match find(&seen.databases, &want.name, &want.tag) {
         Found::Ours(database) => {
             let id = Some(database.id.as_str());

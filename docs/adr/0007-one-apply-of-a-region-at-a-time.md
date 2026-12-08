@@ -7,6 +7,7 @@ hoist keeps no state of its own (ADR 0001), so what an `apply` has taken is know
 ## Decision
 
 - **One `apply` of a region at a time**, which whoever runs it sees to. Two at once, or a rerun before the cloud shows a create, can make a resource twice.
+- **A resource made twice is reported, never chosen between.** Each VPC, security group, load balancer or Postgres of hoist's name and tag, when there is more than one, is a `manual` step with its id; `apply` writes to none, and what needs it waits. Not `delete`: that says the file does not want it, and one of them is in use.
 - **The password** is in the Field `POSTGRES_PASSWORD_<REGION>` of the optokens Profile `secrets.profile`. `apply` reads it (`optokens get --fresh`) before `CreateInstances` and uses the one kept; when there is none, it makes one and keeps it (`optokens put --now`).
 - A password kept is never written over, and no Postgres is made while optokens cannot read it or push it, so an `apply` stopped anywhere and run again never loses it, and no agent sees it. Two at once that both find none kept can lose it: the Field then holds the later one's.
 
