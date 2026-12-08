@@ -634,12 +634,6 @@ impl Api {
         }
     }
 
-    /// Whether it changes the cloud: every action but a `Describe` or a `Get`.
-    pub fn writes(self) -> bool {
-        let action = self.action();
-        !action.starts_with("Describe") && !action.starts_with("Get")
-    }
-
     /// Whether it is answered per region: all but CAM's.
     pub fn regional(self) -> bool {
         self.service() != "cam"

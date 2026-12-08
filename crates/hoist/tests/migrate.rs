@@ -120,6 +120,27 @@ fn a_store_not_yet_made_is_at_version_0_and_a_failed_command_is_refused() {
     assert!(message.contains("store_newer"), "{message}");
     assert!(message.contains("at version 0"), "{message}");
 
+    // So is one that does not start.
+    let mut absent = Command::new(BINARY);
+    absent
+        .args([
+            "migrate",
+            "run",
+            "--store",
+            STORE,
+            "--",
+            "/nonexistent/shop",
+        ])
+        .env(STORE, cluster.url());
+    let (absent, code) = self::answer(absent.output().unwrap());
+    assert_eq!(absent["faults"][0]["code"], "migration", "{absent}");
+    assert_eq!(code, 15, "{absent}");
+    let message = absent["error"].as_str().unwrap();
+    assert!(
+        message.contains("/nonexistent/shop did not run"),
+        "{message}"
+    );
+
     // A version table hoist cannot read is the store's fault, not version 0:
     // the command never runs.
     let mut client = Client::connect(&cluster.url(), NoTls).unwrap();
