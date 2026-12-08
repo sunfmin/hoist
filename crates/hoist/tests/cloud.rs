@@ -1177,7 +1177,7 @@ fn an_instance_whose_service_does_not_stop_is_kept_and_the_release_run_again_goe
 #[test]
 fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
     let account = applied("release-fails");
-    let (answer, code) = account.release("v1", &[]);
+    let (answer, code) = account.release("v1", &["--batch", "2"]);
     assert_eq!(code, 0, "{answer}");
     account.state(|state| state["unready"] = json!(["v2"]));
     account.forget();
@@ -1215,7 +1215,7 @@ fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
         state["regions"]["ap-singapore"]["listeners"][0]["Protocol"] = json!("HTTP");
         state["monitor"] = json!({"ClbHttp5xx": [30, 20], "TotalReq": [1000, 1000]});
     });
-    let (answer, code) = account.release("v3", &["--max-5xx", "5"]);
+    let (answer, code) = account.release("v3", &["--max-5xx", "5", "--batch", "2"]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(
         answer["released"][0]["batches"][0]["errors"],
