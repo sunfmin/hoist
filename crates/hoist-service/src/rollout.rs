@@ -8,7 +8,7 @@
 
 use std::{
     thread,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 use hoist_core::{
@@ -34,13 +34,6 @@ pub struct Release<'a> {
     pub version: Option<&'a str>,
     pub rollout: Rollout,
     pub script: &'a Script,
-}
-
-/// The seconds since the Unix epoch.
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// An instance of a scaling group, as `DescribeAutoScalingInstances`
@@ -280,7 +273,7 @@ fn drain(client: &Client, fleet: &Fleet, id: &str) -> Result<(), Fault> {
 /// The load balancer's 5xx ratio over the last `secs` seconds (at least a
 /// minute), from the cloud's monitor.
 fn measure(client: &Client, fleet: &Fleet, secs: u64) -> Result<Errors, Fault> {
-    let now = now();
+    let now = tencent::now();
     // The sum of a metric's points a minute, each whole and never negative:
     // none when the monitor answered no point.
     let sum = |metric| -> Result<Option<u64>, Fault> {

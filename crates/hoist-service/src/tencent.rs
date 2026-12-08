@@ -32,7 +32,7 @@ const POLL: &str = "HOIST_POLL_MS";
 const POLL_DEFAULT: u64 = 5000;
 
 /// The most reads of a region one `apply` makes before it gives up.
-pub(crate) const ROUNDS: usize = 120;
+pub(crate) const ROUNDS: u64 = 120;
 
 /// The cloud's credentials, from the environment.
 pub struct Credentials {
@@ -56,9 +56,7 @@ impl Client<'_> {
     pub(crate) fn call(&self, api: Api, body: &Body) -> Result<Value, Fault> {
         let payload = serde_json::to_string(body).map_err(|error| tool(error.to_string()))?;
         let host = cloud::api_host(self.region.cloud, api.service());
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |since| since.as_secs());
+        let timestamp = now();
         let authorization = tc3::authorization(&tc3::Signed {
             secret_id: &self.credentials.secret_id,
             secret_key: &self.credentials.secret_key,
@@ -107,16 +105,49 @@ impl Client<'_> {
         Ok(response.clone())
     }
 
-    /// Calls `api` with `body` and reads its `field`, a list of `T`.
+    /// Calls `api` with `body` and reads the `field` of its answer; one it
+    /// does not answer is null.
+    pub(crate) fn field<T: DeserializeOwned>(
+        &self,
+        api: Api,
+        body: &Body,
+        field: &str,
+    ) -> Result<T, Fault> {
+        let response = self.call(api, body)?;
+        let value = response.get(field).cloned().unwrap_or(Value::Null);
+        serde_json::from_value(value).map_err(|error| {
+            tool(format!(
+                "{} answered what hoist cannot read: {error}",
+                api.action()
+            ))
+        })
+    }
+
+    /// `field`, a list of `T`: empty when the cloud answers null.
     pub(crate) fn list<T: DeserializeOwned>(
         &self,
         api: Api,
         body: &Body,
         field: &str,
     ) -> Result<Vec<T>, Fault> {
-        let response = self.call(api, body)?;
-        read(api, response.get(field).cloned().unwrap_or(Value::Null))
+        self.field(api, body, field)
             .map(|list: Option<Vec<T>>| list.unwrap_or_default())
+    }
+
+    /// Asks `read` until it answers something, waiting `poll` after each
+    /// time it does not: none after `rounds` of them.
+    pub(crate) fn until<T>(
+        &self,
+        rounds: u64,
+        read: impl Fn() -> Result<Option<T>, Fault>,
+    ) -> Result<Option<T>, Fault> {
+        for _ in 0..rounds {
+            if let Some(found) = read()? {
+                return Ok(Some(found));
+            }
+            thread::sleep(self.poll);
+        }
+        Ok(None)
     }
 
     /// Runs curl against COS for `bucket`: `args` choose the request.
@@ -178,14 +209,11 @@ impl Client<'_> {
     }
 }
 
-/// `value`, as the `T` `api` answers.
-pub(crate) fn read<T: DeserializeOwned>(api: Api, value: Value) -> Result<T, Fault> {
-    serde_json::from_value(value).map_err(|error| {
-        tool(format!(
-            "{} answered what hoist cannot read: {error}",
-            api.action()
-        ))
-    })
+/// The seconds since the Unix epoch.
+pub(crate) fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 /// The fault of a program hoist runs.
@@ -233,12 +261,8 @@ pub(crate) fn see(client: &Client) -> Result<Seen, Fault> {
             "SecurityGroupId",
             Body::text(&group.security_group_id),
         )]);
-        let response = client.call(api, &body)?;
-        let set = response
-            .get("SecurityGroupPolicySet")
-            .cloned()
-            .unwrap_or(Value::Null);
-        seen.rules = read::<Option<cloud::Rules>>(api, set)?.unwrap_or_default();
+        let rules: Option<cloud::Rules> = client.field(api, &body, "SecurityGroupPolicySet")?;
+        seen.rules = rules.unwrap_or_default();
     }
     let api = Api::DescribeLaunchConfigurations;
     let body = describe(api, "launch-configuration-name", &name);
@@ -273,9 +297,7 @@ pub(crate) fn see(client: &Client) -> Result<Seen, Fault> {
         ]);
         seen.classes = client.list(api, &body, "ClassInfoSet")?;
     }
-    let api = Api::GetUserAppId;
-    let response = client.call(api, &Body::object(Vec::new()))?;
-    seen.app_id = read(api, response.get("AppId").cloned().unwrap_or(Value::Null))?;
+    seen.app_id = client.field(Api::GetUserAppId, &Body::object(Vec::new()), "AppId")?;
     let bucket = cloud::bucket_name(&region.bucket.name, seen.app_id);
     seen.bucket = client.bucket(&bucket)?;
     Ok(seen)
@@ -485,10 +507,7 @@ pub(crate) fn migrate(
     let Client { config, region, .. } = client;
     let seen = see(client).map_err(|fault| vec![fault])?;
     let place = migrate::place(&config.service, region, &seen).map_err(|fault| vec![fault])?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let terminate_at = migrate::cloud_time(now + migrate::LIFETIME_SECS);
+    let terminate_at = migrate::cloud_time(now() + migrate::LIFETIME_SECS);
     let body = migrate::run_instances(&OneOff {
         service: &config.service,
         region,
@@ -496,13 +515,9 @@ pub(crate) fn migrate(
         user_data: migration.user_data,
         terminate_at: &terminate_at,
     });
-    let api = Api::RunInstances;
-    let made = client.call(api, &body).map_err(|fault| vec![fault])?;
-    let ids: Vec<String> = read(
-        api,
-        made.get("InstanceIdSet").cloned().unwrap_or(Value::Null),
-    )
-    .map_err(|f| vec![f])?;
+    let ids: Vec<String> = client
+        .list(Api::RunInstances, &body, "InstanceIdSet")
+        .map_err(|fault| vec![fault])?;
     let Some(id) = ids.first() else {
         return Err(vec![tool(String::from(
             "RunInstances answered no instance",
@@ -537,15 +552,6 @@ pub(crate) fn migrate(
 /// runs the migration's command there, and reads its answer.
 fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versions, Vec<Fault>> {
     let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
-    let state = |api, set: &str, field: &str| -> Result<String, Fault> {
-        let response = client.call(api, &ids)?;
-        let first = response.get(set).and_then(|set| set.get(0));
-        Ok(first
-            .and_then(|item| item.get(field))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_owned())
-    };
     let rounds = |what: &str| unsettled(&client.region.name, what);
     let waits = [
         (
@@ -564,15 +570,12 @@ fn on_instance(client: &Client, id: &str, migration: &Migration) -> Result<Versi
         ),
     ];
     for (api, set, field, want, what) in waits {
-        let mut reached = false;
-        for _ in 0..ROUNDS {
-            if state(api, set, field).map_err(|f| vec![f])? == want {
-                reached = true;
-                break;
-            }
-            thread::sleep(client.poll);
-        }
-        if !reached {
+        let reached = client.until(ROUNDS, || {
+            let items: Vec<Value> = client.list(api, &ids, set)?;
+            let state = items.first().and_then(|item| item.get(field));
+            Ok(state.filter(|state| *state == want).map(drop))
+        });
+        if reached.map_err(|f| vec![f])?.is_none() {
             return Err(vec![rounds(what)]);
         }
     }
@@ -614,12 +617,7 @@ pub(crate) fn invoke(
         ("Username", Body::text("root")),
         ("WorkingDirectory", Body::text("/root")),
     ]);
-    let invoked = client.call(Api::RunCommand, &body)?;
-    let invocation = invoked
-        .get("InvocationId")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
+    let invocation: String = client.field(Api::RunCommand, &body, "InvocationId")?;
     let tasks = Body::object(vec![
         (
             "Filters",
@@ -631,36 +629,23 @@ pub(crate) fn invoke(
         ("HideOutput", Body::Flag(false)),
     ]);
     let most = timeout * 1000 / u64::try_from(client.poll.as_millis()).unwrap_or(1).max(1);
-    for _ in 0..(most + ROUNDS as u64) {
+    let task = client.until(most + ROUNDS, || {
         let api = Api::DescribeInvocationTasks;
-        let response = client.call(api, &tasks)?;
-        let task: Option<Task> = read(
-            api,
-            response
-                .get("InvocationTaskSet")
-                .and_then(|set| set.get(0))
-                .cloned()
-                .unwrap_or(Value::Null),
-        )?;
-        let Some(task) = task.filter(|task| !RUNNING.contains(&task.task_status.as_str())) else {
-            thread::sleep(client.poll);
-            continue;
-        };
-        let printed = STANDARD
-            .decode(task.task_result.output.as_bytes())
-            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-            .unwrap_or_default();
-        let ended = format!(
-            "ended {}, exit {}",
-            task.task_status, task.task_result.exit_code
-        );
-        return Ok(Some(Ran {
-            printed,
-            ended,
-            exit: task.task_result.exit_code,
-        }));
-    }
-    Ok(None)
+        let tasks: Vec<Task> = client.list(api, &tasks, "InvocationTaskSet")?;
+        let ended = |task: &Task| !RUNNING.contains(&task.task_status.as_str());
+        Ok(tasks.into_iter().next().filter(ended))
+    })?;
+    Ok(task.map(|task| {
+        let TaskResult { exit_code, output } = task.task_result;
+        Ran {
+            printed: STANDARD
+                .decode(output.as_bytes())
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .unwrap_or_default(),
+            ended: format!("ended {}, exit {exit_code}", task.task_status),
+            exit: exit_code,
+        }
+    }))
 }
 
 /// The statuses of an invocation's task that are not its end.
