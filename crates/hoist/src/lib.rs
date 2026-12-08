@@ -109,7 +109,9 @@ enum Command {
     ///   {"resource": "postgres", "name": "shop-intl", "action": "create"}]}]}
     /// ```
     ///
-    /// Each step's `action`: `create` (not there: `apply` makes it), `update` (hoist's, and `changes` differ: `apply` changes them), `ok`, `pending` (being made), `delete` (hoist's, and the file no longer wants it: never deleted, only reported; delete it by hand), `foreign` (its name is taken by one without hoist's tag: never changed), `manual` (it differs in a way `apply` does not change; `why` says what to do). A `create` step after a `foreign` or `manual` one may wait for it, and says so in `why`.
+    /// Each step's `action`: `create` (not there: `apply` makes it), `update` (hoist's, and `changes` differ: `apply` changes them), `ok`, `pending` (being made), `delete` (hoist's, and the file no longer wants it: never deleted, only reported; delete it by hand), `foreign` (its name is taken by one without hoist's tag: never changed), `manual` (it differs in a way `apply` does not change, or was made more than once; `why` says what to do). A `create` step after a `foreign` or `manual` one may wait for it, and says so in `why`.
+    ///
+    /// A VPC, security group, load balancer or Postgres made more than once (two `apply` at once, or one run again too early) is one `manual` step for each, with its `id`. `apply` changes none of them, and adds nothing to them: a subnet, rule or listener of theirs may show as `create`, or not at all, until one is left. Find the one in use: the Postgres whose address the service's store names and which holds its data (each was made with the password kept, so the password does not tell); the load balancer the scaling group and the service's DNS name; the security group the launch configuration names; the VPC the load balancer, scaling group and Postgres are in. Then delete the others in the console, or take the tag `hoist` off them (one untagged is left alone, and still billed), and run `hoist plan` again.
     ///
     /// ## Refusals
     ///

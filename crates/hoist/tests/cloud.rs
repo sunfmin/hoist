@@ -530,6 +530,55 @@ fn what_the_file_no_longer_wants_is_reported_and_never_deleted() {
     assert_eq!(account.written(), ["ModifyAutoScalingGroup"]);
 }
 
+/// ADR 0007: two applies at once can make a resource twice. Which of the two
+/// is in use is a person's to say, so neither is written, nor anything in it.
+#[test]
+fn a_resource_made_twice_is_reported_by_each_id_and_neither_is_written() {
+    // Each kind, the id it is known by, and what `apply` would make again in
+    // the first of the two, were it taken for the one in use.
+    for (resource, kind, id, within) in [
+        ("postgres", "databases", "DBInstanceId", None),
+        (
+            "load_balancer",
+            "balancers",
+            "LoadBalancerId",
+            Some("listeners"),
+        ),
+        ("vpc", "vpcs", "VpcId", Some("subnets")),
+        ("security_group", "groups", "SecurityGroupId", Some("rules")),
+    ] {
+        let account = applied(&format!("twice-{resource}"));
+        let mut ids = Vec::new();
+        account.state(|state| {
+            let region = &mut state["regions"]["ap-singapore"];
+            let mut second = region[kind][0].clone();
+            second[id] = json!("made-twice");
+            ids = vec![region[kind][0][id].clone(), second[id].clone()];
+            region[kind].as_array_mut().unwrap().push(second);
+            if let Some(within) = within {
+                region[within] = json!([]);
+            }
+        });
+        account.forget();
+        let (planned, code) = account.run(&["plan", "--region", "intl"], &[]);
+        assert_eq!(code, 0, "{planned}");
+        let (applied, code) = account.run(&["apply", "--region", "intl"], &[]);
+        assert_eq!(code, 0, "{applied}");
+        assert!(account.writes().is_empty(), "{:?}", account.writes());
+        for region in [&planned["plan"][0], &applied["applied"][0]] {
+            let steps = region["steps"].as_array().unwrap().iter();
+            let twice: Vec<_> = steps.filter(|step| step["resource"] == resource).collect();
+            let reported: Vec<_> = twice.iter().map(|step| step["id"].clone()).collect();
+            assert_eq!(reported, ids, "{region}");
+            for step in twice {
+                assert_eq!(step["action"], "manual", "{step}");
+                let why = step["why"].as_str().unwrap();
+                assert!(why.contains("hoist=shop/intl"), "{why}");
+            }
+        }
+    }
+}
+
 #[test]
 fn without_credentials_plan_is_refused_naming_them_and_exits_9() {
     let account = Account::new("credentials");
