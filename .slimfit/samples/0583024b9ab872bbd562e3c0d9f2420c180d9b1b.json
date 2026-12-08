@@ -1,0 +1,29 @@
+{
+  "tip": "0583024b9ab872bbd562e3c0d9f2420c180d9b1b",
+  "from": "37ae377f03b2d781db591ad067b6d2fcaf6e4c30",
+  "pool": 5,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-service/src/secrets.rs:46:9: replace OnePassword<C>::signed_in -> Result<OnePassword<C>, Fault> with Ok(OnePassword::new(Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/secrets.rs:36:9: replace OnePassword::sign_in -> Result<OnePassword, Fault> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/secrets.rs:46:9: replace OnePassword<C>::signed_in -> Result<OnePassword<C>, Fault> with Ok(OnePassword::from(Default::default()))",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/secrets.rs:46:9: replace OnePassword<C>::signed_in -> Result<OnePassword<C>, Fault> with Ok(OnePassword::new())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/secrets.rs:46:9: replace OnePassword<C>::signed_in -> Result<OnePassword<C>, Fault> with Ok(OnePassword::from_iter([Default::default()]))",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}
