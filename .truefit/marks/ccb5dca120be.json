@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**The Postgres password**, which `CreateInstances` needs, is made by `apply` and kept with `optokens put <secrets.profile> --field-from-stdin POSTGRES_PASSWORD_<REGION> --now` before the call; no Postgres is made while optokens cannot push it, so it is never lost and never seen by an agent.",
+  "source": "docs/adr/0002-tencent-cloud-through-curl.md:13"
+}

@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "Every call is an HTTPS request made by `curl`, from one module (agent-cli: reach other systems through their CLIs), its headers, body and key on curl's stdin, never its command line.",
+  "source": "docs/adr/0002-tencent-cloud-through-curl.md:9"
+}

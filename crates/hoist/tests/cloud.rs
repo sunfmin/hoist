@@ -262,14 +262,53 @@ fn apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own() {
         kept,
         "put shop --field-from-stdin POSTGRES_PASSWORD_INTL --now\n20\n"
     );
+    // curl's command line holds only how to call: every header, body and
+    // the key are on its stdin.
+    let how = [
+        "--silent",
+        "--show-error",
+        "--max-time",
+        "30",
+        "--config",
+        "-",
+        "--write-out",
+        "\n%{http_code}",
+        "--aws-sigv4",
+        "aws:amz:ap-singapore:s3",
+        "--head",
+        "--request",
+        "PUT",
+    ];
+    for call in account.calls() {
+        let (url, options) = call["args"].as_array().unwrap().split_last().unwrap();
+        assert!(url.as_str().unwrap().starts_with("https://"), "{call}");
+        for option in options {
+            assert!(
+                how.contains(&option.as_str().unwrap()),
+                "{option} on curl's command line"
+            );
+        }
+    }
 
     account.forget();
     let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
     assert_eq!(code, 0, "{answer}");
     assert!(account.writes().is_empty(), "{:?}", account.writes());
     assert_eq!(answer["applied"][0]["writes"], json!([]));
+    account.forget();
     let (answer, _) = account.run(&["plan", "--region", "intl"], &[]);
     assert_eq!(actions(&answer["plan"][0]), all("ok"));
+    // About a dozen calls, none of one action twice.
+    let mut called: Vec<_> = account
+        .calls()
+        .iter()
+        .map(|call| format!("{} {}", call["action"], call["method"]))
+        .collect();
+    let calls = called.len();
+    assert!(calls <= 13, "{called:?}");
+    called.sort();
+    called.dedup();
+    assert_eq!(called.len(), calls, "{called:?}");
 
     let mut left: Vec<_> = std::fs::read_dir(&account.dir)
         .unwrap()

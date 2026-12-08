@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The owner's rule: secrets go only through optokens and 1Password, and a Rust tool reads 1Password through opcore, a service account in-process, never the `op` CLI.",
+  "source": "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:5",
+  "why": "context: the owner's rule for how tools are built, a choice of library and not a behaviour a run of hoist could break"
+}

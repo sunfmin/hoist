@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Tencent Cloud's user data is not encrypted: whoever may describe the launch configuration may read it, the same people who run `apply`, and the token reads only the service's vault.",
+  "source": "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:11",
+  "why": "describes Tencent Cloud's user data and who may read it; which vault the token reads is set in 1Password by whoever makes the service account"
+}

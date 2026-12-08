@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A release needs room for one batch more than `desired` within `max`.",
+  "source": "docs/adr/0005-releases-roll-a-batch-at-a-time.md:17"
+}

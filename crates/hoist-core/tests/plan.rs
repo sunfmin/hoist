@@ -1,7 +1,7 @@
 //! `cloud::plan` at its seam: what it decides of what a region holds.
 
 use hoist_core::{
-    cloud::{self, Action, Bucket, Kind, Listener, LoadBalancer, Seen, Tag},
+    cloud::{self, Action, Bucket, Kind, Listener, LoadBalancer, Next, Seen, Tag},
     config::{self, Config},
 };
 
@@ -71,4 +71,20 @@ fn a_bucket_of_hoist_s_name_is_hoist_s_only_by_its_tag() {
         };
         assert_eq!(actions(&seen, Kind::Bucket), [action], "{tags:?}");
     }
+}
+
+#[test]
+fn a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice() {
+    let config = shop();
+    // The cloud goes on showing nothing, whatever was made.
+    let seen = Seen::default();
+    let planned = cloud::plan("shop", &config.binary, &config.regions[0], &seen, "");
+    let mut taken = Vec::new();
+    while let Next::Take(item) = cloud::next(&planned, &taken) {
+        let step = (item.step.resource, item.step.name);
+        assert!(!taken.contains(&step), "{step:?} taken twice");
+        taken.push(step);
+    }
+    assert!(taken.contains(&(Kind::Vpc, String::from("shop-intl"))));
+    assert_eq!(cloud::next(&planned, &taken), Next::Wait);
 }

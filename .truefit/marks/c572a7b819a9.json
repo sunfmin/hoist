@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "A service's instances need secrets (a database password, an APNs key, a model API key, a signing key) that are never in an image, a configuration or a repository.",
+  "source": "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:5",
+  "why": "context: what a service needs of its secrets; what hoist does about it is promised under the Decision, as 'Never shown'"
+}

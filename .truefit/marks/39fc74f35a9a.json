@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The rule is `hoist migrate --help`'s: add, never drop or rename, in the release that migrates; drop in a later release.",
+  "source": "docs/adr/0004-migrations-run-once-before-the-release.md:12",
+  "why": "advice to the service's author: what a migration may hold; hoist owns no migration step and reads none"
+}
