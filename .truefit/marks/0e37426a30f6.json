@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The managed Postgres is reachable only inside the VPC, so the migration runs there, never on the machine that runs hoist.",
+  "source": "docs/adr/0004-migrations-run-once-before-the-release.md:9"
+}

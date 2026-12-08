@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "An agent-cli service started bare prints its help and exits: imealagent serves only as `imealagent serve --listen <addr:port>`. Under `Restart=always` it would restart every 5 seconds and never pass `/readyz`, so every `hoist release` would stop on the readiness check.",
+  "source": "docs/adr/0006-the-binary-is-started-with-required-args.md:5",
+  "why": "context: the fault before the decision, of a service started bare, which [binary] args ended"
+}

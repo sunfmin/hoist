@@ -3,7 +3,7 @@
 use hoist_core::{
     cloud::{
         self, Action, AutoScalingGroup, Bucket, Kind, LaunchConfiguration, Listener, LoadBalancer,
-        Planned, Seen, Subnet, Tag, Vpc,
+        Next, Planned, Seen, Subnet, Tag, Vpc,
     },
     config::{self, Config},
 };
@@ -192,4 +192,20 @@ fn a_subnet_takes_the_first_free_24_of_the_vpc_and_none_once_every_one_is_taken(
     let call = format!("{:?}", freed[0].call.as_ref().unwrap());
     assert!(call.contains("10.0.7.0/24"), "{call}");
     assert!(freed[1].call.is_none());
+}
+
+#[test]
+fn a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice() {
+    let config = shop();
+    // The cloud goes on showing nothing, whatever was made.
+    let seen = Seen::default();
+    let planned = cloud::plan("shop", &config.binary, &config.regions[0], &seen, "");
+    let mut taken = Vec::new();
+    while let Next::Take(item) = cloud::next(&planned, &taken) {
+        let step = (item.step.resource, item.step.name);
+        assert!(!taken.contains(&step), "{step:?} taken twice");
+        taken.push(step);
+    }
+    assert!(taken.contains(&(Kind::Vpc, String::from("shop-intl"))));
+    assert_eq!(cloud::next(&planned, &taken), Next::Wait);
 }

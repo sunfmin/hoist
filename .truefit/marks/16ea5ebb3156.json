@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "hoist tags what it makes and touches only that; it never deletes on its own, only reports in `plan`; its calls are signed with TC3-HMAC-SHA256, the endpoint chosen by site.",
+  "source": "docs/adr/0002-tencent-cloud-through-curl.md:5"
+}

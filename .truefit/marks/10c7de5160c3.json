@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "The format has no `args` that suits every service: a default of none starts an agent-cli service bare, the fault above, and would pass `hoist check` silently.",
+  "source": "docs/adr/0006-the-binary-is-started-with-required-args.md:10",
+  "why": "the reason a default was rejected: what one would have done, not what hoist does"
+}
