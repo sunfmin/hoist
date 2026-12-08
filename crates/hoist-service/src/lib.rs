@@ -10,15 +10,16 @@ mod tc3;
 mod tencent;
 
 use std::{
-    env, fs,
+    fs,
     io::{self, Write},
     path::Path,
     process::{Command, Stdio},
+    time::Duration,
 };
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hoist_core::{
-    Answer, Finding, Request, VERSION, cloud,
+    Answer, Fault, Finding, Refusal, Request, VERSION,
     config::{self, Config},
     init::{self, Init, Step},
     migrate, release,
@@ -88,7 +89,7 @@ fn doctor() -> Vec<Finding> {
             fix: String::from("install curl 7.75 or later (its --aws-sigv4), on the PATH"),
         });
     }
-    if let Err(fault) = credentials() {
+    if let Err(fault) = tencent::credentials() {
         findings.push(Finding {
             finding: fault.message,
             fix: fault.fix,
@@ -97,25 +98,16 @@ fn doctor() -> Vec<Finding> {
     findings
 }
 
-/// The cloud's credentials, from the environment.
-fn credentials() -> Result<tencent::Credentials, hoist_core::Fault> {
-    tencent::credentials(
-        env::var(cloud::SECRET_ID).ok(),
-        env::var(cloud::SECRET_KEY).ok(),
-    )
-}
-
 /// `hoist plan`: each region read and planned, changing nothing.
 fn plan(dir: &str, only: Option<&str>) -> Answer {
-    let (config, credentials, user_data) = match ready(dir, only) {
+    let (reached, script) = match ready(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
-    let regions = tencent::regions(&config, only).unwrap_or_default();
     let mut plan = Vec::new();
     let mut faults = Vec::new();
-    for region in regions {
-        match tencent::plan(&config, region, &credentials, &user_data) {
+    for client in reached.clients() {
+        match tencent::plan(&client, &script) {
             Ok(region) => plan.push(region),
             Err(fault) => faults.push(fault),
         }
@@ -144,15 +136,13 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
             refused => refused,
         };
     }
-    let (config, credentials, user_data) = match ready(dir, only) {
+    let (reached, script) = match ready(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
-    let regions = tencent::regions(&config, only).unwrap_or_default();
-    let poll = tencent::poll(env::var(tencent::POLL).ok());
     let mut applied = Vec::new();
-    for region in regions {
-        match tencent::apply(&config, region, &credentials, &user_data, poll) {
+    for client in reached.clients() {
+        match tencent::apply(&client, &script) {
             Ok(region) => applied.push(region),
             Err(fault) => return Answer::refused(vec![fault]),
         }
@@ -166,11 +156,11 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
     if !migrate::is_version(version) {
         return Answer::refused(vec![migrate::bad_version(version)]);
     }
-    let (config, credentials) = match reachable(dir, only) {
+    let reached = match reachable(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
-    let (user_data, command) = match migration(&config, version) {
+    let (user_data, command) = match migration(&reached.config, version) {
         Ok(Some(prepared)) => prepared,
         Ok(None) => return Answer::refused(vec![migrate::unconfigured()]),
         Err(fault) => return Answer::refused(vec![fault]),
@@ -179,11 +169,10 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
         version,
         user_data: &user_data,
         command: &command,
-        poll: tencent::poll(env::var(tencent::POLL).ok()),
     };
     let mut migrated = Vec::new();
-    for region in tencent::regions(&config, only).unwrap_or_default() {
-        match tencent::migrate(&config, region, &credentials, &migration) {
+    for client in reached.clients() {
+        match tencent::migrate(&client, &migration) {
             Ok(region) => migrated.push(region),
             Err(faults) => return Answer::refused(faults),
         }
@@ -194,10 +183,7 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
 /// What release `version`'s migration runs from: the one-off instance's
 /// user data, in base64, and its command; none when the file has no
 /// `[migrate]`.
-fn migration(
-    config: &Config,
-    version: &str,
-) -> Result<Option<(String, String)>, hoist_core::Fault> {
+fn migration(config: &Config, version: &str) -> Result<Option<(String, String)>, Fault> {
     let Some(migration) = &config.migrate else {
         return Ok(None);
     };
@@ -227,23 +213,21 @@ fn run_release(
     if let Some(version) = version.filter(|version| !migrate::is_version(version)) {
         return Answer::refused(vec![migrate::bad_version(version)]);
     }
-    let (config, credentials, script) = match ready(dir, only) {
+    let (reached, script) = match ready(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
-    let prepared = match version.map(|version| migration(&config, version)) {
+    let prepared = match version.map(|version| migration(&reached.config, version)) {
         Some(Ok(prepared)) => prepared,
         Some(Err(fault)) => return Answer::refused(vec![fault]),
         None => None,
     };
-    let poll = tencent::poll(env::var(tencent::POLL).ok());
     let mut released = Vec::new();
-    for region in tencent::regions(&config, only).unwrap_or_default() {
+    for client in reached.clients() {
         let release = rollout::Release {
             version,
             rollout,
             script: &script,
-            poll,
         };
         let migrate = |version: &str| match &prepared {
             Some((user_data, command)) => {
@@ -251,14 +235,12 @@ fn run_release(
                     version,
                     user_data,
                     command,
-                    poll,
                 };
-                tencent::migrate(&config, region, &credentials, &migration)
-                    .map(|migrated| Some(migrated.versions))
+                tencent::migrate(&client, &migration).map(|migrated| Some(migrated.versions))
             }
             None => Ok(None),
         };
-        match rollout::region(&config, region, &credentials, &release, migrate) {
+        match rollout::region(&client, &release, migrate) {
             Ok(region) => released.push(region),
             Err(faults) => return Answer::refused(faults),
         }
@@ -268,14 +250,14 @@ fn run_release(
 
 /// `hoist status`: each region's release and instances, reading only.
 fn status(dir: &str, only: Option<&str>) -> Answer {
-    let (config, credentials) = match reachable(dir, only) {
+    let reached = match reachable(dir, only) {
         Ok(ready) => ready,
         Err(answer) => return answer,
     };
     let mut status = Vec::new();
     let mut faults = Vec::new();
-    for region in tencent::regions(&config, only).unwrap_or_default() {
-        match rollout::status(&config, region, &credentials) {
+    for client in reached.clients() {
+        match rollout::status(&client) {
             Ok(region) => status.push(region),
             Err(fault) => faults.push(fault),
         }
@@ -286,27 +268,59 @@ fn status(dir: &str, only: Option<&str>) -> Answer {
     Answer::Status { status }
 }
 
-/// The file, checked to hold `only` when it is given, and the cloud's
-/// credentials; or the answer refusing the command.
-fn reachable(dir: &str, only: Option<&str>) -> Result<(Config, tencent::Credentials), Answer> {
-    let config = load(dir)?;
-    tencent::regions(&config, only).map_err(|fault| Answer::refused(vec![fault]))?;
-    let credentials = credentials().map_err(|fault| Answer::refused(vec![fault]))?;
-    Ok((config, credentials))
+/// What a command reaches the cloud with: the file, holding only the
+/// regions the command runs on, the cloud's credentials, and how long it
+/// waits between reads.
+struct Reached {
+    config: Config,
+    credentials: tencent::Credentials,
+    poll: Duration,
 }
 
-/// What `plan` and `apply` need: the file, checked to hold `only` when it
-/// is given, the credentials, and what the launch configuration's user data
-/// is written from (which needs the service account's token when the file
-/// names secrets);
-/// or the answer refusing the command.
-fn ready(
-    dir: &str,
-    only: Option<&str>,
-) -> Result<(Config, tencent::Credentials, secrets::Script), Answer> {
-    let (config, credentials) = reachable(dir, only)?;
-    let user_data = secrets::user_data(&config).map_err(|fault| Answer::refused(vec![fault]))?;
-    Ok((config, credentials, user_data))
+impl Reached {
+    /// Each region the command runs on, in the file's order.
+    fn clients(&self) -> impl Iterator<Item = tencent::Client<'_>> {
+        self.config.regions.iter().map(|region| tencent::Client {
+            config: &self.config,
+            region,
+            credentials: &self.credentials,
+            poll: self.poll,
+        })
+    }
+}
+
+/// What reaches `only`, or every region of the file; or the answer refusing
+/// the command.
+fn reachable(dir: &str, only: Option<&str>) -> Result<Reached, Answer> {
+    let mut config = load(dir)?;
+    if let Some(only) = only {
+        let names: Vec<String> = config.regions.iter().map(|r| r.name.clone()).collect();
+        config.regions.retain(|region| region.name == only);
+        if config.regions.is_empty() {
+            return Err(Answer::refused(vec![Fault {
+                code: Refusal::Usage,
+                message: format!("--region {only} is not a region of {}", config::FILE),
+                fix: format!("give --region one of: {}", names.join(", ")),
+            }]));
+        }
+    }
+    let credentials = tencent::credentials().map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok(Reached {
+        config,
+        credentials,
+        poll: tencent::poll(),
+    })
+}
+
+/// What `plan`, `apply` and `release` need: what reaches the cloud, and what
+/// the launch configuration's user data is written from (which needs the
+/// service account's token when the file names secrets); or the answer
+/// refusing the command.
+fn ready(dir: &str, only: Option<&str>) -> Result<(Reached, secrets::Script), Answer> {
+    let reached = reachable(dir, only)?;
+    let script =
+        secrets::user_data(&reached.config).map_err(|fault| Answer::refused(vec![fault]))?;
+    Ok((reached, script))
 }
 
 /// `hoist.toml` in `dir`, read and checked, or the answer refusing it.
@@ -395,7 +409,7 @@ mod tests {
     /// errs, and takes the file it wrote beside the path away with it.
     #[test]
     fn a_failed_write_leaves_nothing_beside_the_path() {
-        let dir = env::temp_dir().join(format!("hoist-service-write-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("hoist-service-write-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         let path = dir.join("hoist.toml");
         fs::create_dir_all(path.join("held")).unwrap();
