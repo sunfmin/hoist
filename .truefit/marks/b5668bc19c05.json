@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "The token is a comment of the startup script, taken from `HOIST_OP_TOKEN` at `plan` and `apply`; `hoist secrets run` reads it back from the instance's user data at the cloud's metadata address, never from a file hoist writes.",
+  "source": "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:11"
+}

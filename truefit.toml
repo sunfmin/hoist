@@ -20,10 +20,86 @@ source = "docs/adr/0001-declarative-deploys.md:21"
 check = ["test an_unknown_key_is_malformed_naming_it"]
 
 [[promise]]
+name = "touches-only-its-own"
+says = "hoist tags what it makes and touches only that; it never deletes on its own, only reports in `plan`"
+source = "docs/adr/0002-tencent-cloud-through-curl.md:5"
+check = ["test apply_makes_the_region_and_applied_again_writes_nothing", "test a_resource_of_hoist_s_name_without_its_tag_is_never_changed", "test what_the_file_no_longer_wants_is_reported_and_never_deleted"]
+
+[[promise]]
+name = "nothing-on-curls-command-line"
+says = "its headers, body and key on curl's stdin, never its command line."
+source = "docs/adr/0002-tencent-cloud-through-curl.md:9"
+check = ["test apply_makes_the_region_and_applied_again_writes_nothing"]
+
+[[promise]]
+name = "foreign-never-written"
+says = "One of that name without the tag is `foreign`: no write names it, and what needs it waits."
+source = "docs/adr/0002-tencent-cloud-through-curl.md:10"
+check = ["test a_resource_of_hoist_s_name_without_its_tag_is_never_changed", "test a_bucket_of_hoist_s_name_is_hoist_s_only_by_its_tag"]
+
+[[promise]]
+name = "delete-never-taken"
+says = "What is hoist's and the file no longer wants is a `delete` step, never taken"
+source = "docs/adr/0002-tencent-cloud-through-curl.md:11"
+check = ["test what_the_file_no_longer_wants_is_reported_and_never_deleted"]
+
+[[promise]]
+name = "step-never-taken-twice"
+says = "A step taken that the cloud does not show yet is waited for, never taken twice."
+source = "docs/adr/0002-tencent-cloud-through-curl.md:12"
+check = ["test a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice"]
+why = "Within one apply, a single thread, no order of the cloud's answers can break it; the test holds that. Two applies of a region at once, or one run again before the cloud shows a create, are neither simulated nor modelled."
+why_until = "hoist#92"
+
+[[promise]]
+name = "postgres-password-never-lost"
+says = "no Postgres is made while optokens cannot push it, so it is never lost and never seen by an agent."
+source = "docs/adr/0002-tencent-cloud-through-curl.md:13"
+check = ["test no_postgres_is_made_while_its_password_cannot_be_kept", "test apply_makes_the_region_and_applied_again_writes_nothing"]
+why = "Within one apply the password is kept before the one call that takes it; the tests hold that. Two applies of a region at once, or one run again before the cloud shows the Postgres, keep one password over another, neither simulated nor modelled."
+why_until = "hoist#92"
+
+[[promise]]
+name = "plan-reads-in-a-dozen-calls"
+says = "A plan reads a region in about a dozen calls, within the cloud's 20 calls a second per action"
+source = "docs/adr/0002-tencent-cloud-through-curl.md:15"
+check = ["test apply_makes_the_region_and_applied_again_writes_nothing"]
+
+[[promise]]
+name = "token-read-from-metadata"
+says = "`hoist secrets run` reads it back from the instance's user data at the cloud's metadata address, never from a file hoist writes."
+source = "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:11"
+check = ["test the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run", "test apply_puts_the_startup_script_in_the_launch_configuration_and_never_shows_the_token"]
+
+[[promise]]
+name = "secrets-never-shown"
+says = "**Never shown.**"
+source = "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:12"
+check = ["test apply_puts_the_startup_script_in_the_launch_configuration_and_never_shows_the_token", "test check_answers_each_variable_and_never_a_value", "test a_missing_reference_fails_check_naming_it_and_no_value"]
+
+[[promise]]
+name = "migration-runs-in-the-vpc"
+says = "the migration runs there, never on the machine that runs hoist."
+source = "docs/adr/0004-migrations-run-once-before-the-release.md:9"
+check = ["test migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it"]
+
+[[promise]]
 name = "one-migration-at-a-time"
 says = "A second migration while one holds it runs nothing and is refused `locked`."
 source = "docs/adr/0004-migrations-run-once-before-the-release.md:11"
 check = ["test of_two_migrates_at_once_only_one_runs_its_command"]
+
+[[promise]]
+name = "migrate-changes-only-the-store"
+says = "`migrate` changes only the store."
+source = "docs/adr/0004-migrations-run-once-before-the-release.md:17"
+check = ["test migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it"]
+
+[[promise]]
+name = "new-ready-before-old-leaves"
+says = "It scales the group out by a batch, waits for each new instance to pass the load balancer's check of `/readyz`, then takes each old one out of the load balancer, stops its service (SIGTERM, at most 90 seconds), and removes it."
+source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:10"
+check = ["test release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing", "test a_release_whose_instances_are_not_ready_in_time_is_rolled_back", "test the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bound"]
 
 [[promise]]
 name = "failed-check-rolls-back"
@@ -36,6 +112,12 @@ name = "unmeasured-never-passed"
 says = "On it each batch answers `unmeasured`, never passed; only the readiness check guards the release until the listener is layer 7."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:12"
 check = ["test release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing"]
+
+[[promise]]
+name = "batch-fits-within-max"
+says = "A release needs room for one batch more than `desired` within `max`."
+source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:17"
+check = ["test a_batch_must_fit_within_the_group_s_max", "test release_before_apply_a_bad_version_or_a_batch_too_big_rolls_nothing"]
 
 # The stand-in of curl hoist reaches Tencent Cloud through
 # (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):

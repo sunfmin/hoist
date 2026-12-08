@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "A region's resources are named `<service>-<region>`, at most 55 characters (a scaling group's limit), and tagged `hoist` = `<service>/<region>`. One of that name without the tag is `foreign`: no write names it, and what needs it waits.",
+  "source": "docs/adr/0002-tencent-cloud-through-curl.md:10"
+}

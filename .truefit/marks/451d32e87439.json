@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**Never shown.**",
+  "source": "docs/adr/0003-secrets-read-at-each-start-through-opcore.md:12"
+}
