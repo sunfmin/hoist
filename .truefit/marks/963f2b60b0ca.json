@@ -1,0 +1,6 @@
+{
+  "kind": "counterexample",
+  "mark": "not",
+  "summary": "model apply breaks PostgresPasswordNeverLost under its kept config 963f2b60b0ca (models/ApplyAtOnce.cfg)",
+  "why": "ADR 0007 does not promise it: one apply of a region at a time, and a rerun before the cloud shows a create may make it twice"
+}

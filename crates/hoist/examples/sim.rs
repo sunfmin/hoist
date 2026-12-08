@@ -10,7 +10,7 @@
 //! run between any two such calls, loses the answer of a create the cloud
 //! made (curl's time ran out), and chooses when the cloud shows a create.
 //!
-//! An apply begins beside another only once a password is kept: ADR 0002
+//! An apply begins beside another only once a password is kept: ADR 0007
 //! promises nothing of the password of two that both find none. `--at-once`
 //! after the seed lets them, to see it lost.
 //!
@@ -443,7 +443,7 @@ impl Sim {
             .all(|calls| calls.rule <= 1 && calls.postgres <= 1)
     }
 
-    /// ADR 0002: the password kept is the one every Postgres was made with.
+    /// ADR 0007: the password kept is the one every Postgres was made with.
     fn postgres_password_never_lost(&self, kept: usize) -> bool {
         self.made.iter().all(|password| *password == kept)
     }

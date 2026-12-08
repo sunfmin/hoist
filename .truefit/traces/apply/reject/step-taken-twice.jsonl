@@ -1,0 +1,14 @@
+{"checked":[],"event":"begin 2","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["","read_rule"],"shown":{"postgres":false,"rule":false}},"step":1}
+{"checked":[],"event":"go 2 read_rule","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["","read_postgres"],"shown":{"postgres":false,"rule":false}},"step":2}
+{"checked":[],"event":"go 2 read_postgres","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["","create_rule"],"shown":{"postgres":false,"rule":false}},"step":3}
+{"checked":[],"event":"stop 2 create_rule","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["",""],"shown":{"postgres":false,"rule":false}},"step":4}
+{"checked":[],"event":"begin 2","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["","read_rule"],"shown":{"postgres":false,"rule":false}},"step":5}
+{"checked":[],"event":"stop 2 read_rule","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["",""],"shown":{"postgres":false,"rule":false}},"step":6}
+{"checked":[],"event":"begin 1","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["read_rule",""],"shown":{"postgres":false,"rule":false}},"step":7}
+{"checked":[],"event":"go 1 read_rule","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["read_postgres",""],"shown":{"postgres":false,"rule":false}},"step":8}
+{"checked":[],"event":"go 1 read_postgres","state":{"calls":[{"postgres":0,"rule":0},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["create_rule",""],"shown":{"postgres":false,"rule":false}},"step":9}
+{"checked":["step-never-taken-twice"],"event":"go 1 create_rule","state":{"calls":[{"postgres":0,"rule":1},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["read_rule",""],"shown":{"postgres":false,"rule":false}},"step":10}
+{"checked":["step-never-taken-twice"],"event":"go 1 read_rule","state":{"calls":[{"postgres":0,"rule":1},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["read_postgres",""],"shown":{"postgres":false,"rule":false}},"step":11}
+{"checked":["step-never-taken-twice"],"event":"go 1 read_postgres","state":{"calls":[{"postgres":0,"rule":1},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["create_rule",""],"shown":{"postgres":false,"rule":false}},"step":12}
+{"checked":["step-never-taken-twice"],"event":"go 1 create_rule","state":{"calls":[{"postgres":0,"rule":2},{"postgres":0,"rule":0}],"kept":0,"made":[],"pc":["read_rule",""],"shown":{"postgres":false,"rule":false}},"step":13}
+{"invariant":"step-never-taken-twice","step":13,"verdict":"fail"}

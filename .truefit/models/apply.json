@@ -1,0 +1,30 @@
+{
+  "commit": "cd225f26f0fc2fe4b054cf8e566a621b4a95daca",
+  "date": "2026-12-08",
+  "inputs": "fb78a1eccf07219b001b80d0a21cc49235e844e7962695bc17f17818c211ffb9",
+  "result": "passes",
+  "traces": {
+    "accept": [
+      {
+        "breaks": null,
+        "file": ".truefit/traces/apply/accept/4.jsonl",
+        "result": "allowed",
+        "step": null
+      }
+    ],
+    "reject": [
+      {
+        "breaks": "PostgresPasswordNeverLost",
+        "file": ".truefit/traces/apply/reject/password-written-over.jsonl",
+        "result": "disallowed",
+        "step": 10
+      },
+      {
+        "breaks": "StepNeverTakenTwice",
+        "file": ".truefit/traces/apply/reject/step-taken-twice.jsonl",
+        "result": "disallowed",
+        "step": 12
+      }
+    ]
+  }
+}

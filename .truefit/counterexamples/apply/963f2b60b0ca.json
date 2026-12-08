@@ -1,0 +1,257 @@
+{
+  "behaviour": [
+    {
+      "action": "Initial predicate",
+      "state": {
+        "begun": "0",
+        "calls": "<<[rule |-> 0, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Begin line 47, col 5 to line 55, col 50 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 0, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"read_rule\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadRule line 58, col 5 to line 61, col 68 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 0, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"read_postgres\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadPostgres line 72, col 5 to line 75, col 68 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 0, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"create_rule\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "CreateRule line 82, col 5 to line 86, col 60 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> TRUE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"read_rule\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadRule line 58, col 5 to line 61, col 68 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> TRUE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"read_postgres\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadPostgres line 72, col 5 to line 75, col 68 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> TRUE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"get\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Get line 90, col 5 to line 93, col 69 of module Apply",
+      "state": {
+        "begun": "1",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> TRUE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Begin line 47, col 5 to line 55, col 50 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> TRUE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"read_rule\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> FALSE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Show line 113, col 5 to line 116, col 64 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"read_rule\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> FALSE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadRule line 58, col 5 to line 61, col 68 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"read_postgres\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "ReadPostgres line 72, col 5 to line 75, col 68 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"get\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Get line 90, col 5 to line 93, col 69 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "0",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"put\", \"put\">>",
+        "puts": "0",
+        "pw": "<<0, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Put line 97, col 5 to line 102, col 57 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 0], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "1",
+        "late": "[rule |-> FALSE, postgres |-> FALSE]",
+        "made": "<<>>",
+        "pc": "<<\"create_postgres\", \"put\">>",
+        "puts": "1",
+        "pw": "<<1, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "CreatePostgres line 105, col 5 to line 110, col 54 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 1], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "1",
+        "late": "[rule |-> FALSE, postgres |-> TRUE]",
+        "made": "<<1>>",
+        "pc": "<<\"\", \"put\">>",
+        "puts": "1",
+        "pw": "<<1, 0>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    },
+    {
+      "action": "Put line 97, col 5 to line 102, col 57 of module Apply",
+      "state": {
+        "begun": "2",
+        "calls": "<<[rule |-> 1, postgres |-> 1], [rule |-> 0, postgres |-> 0]>>",
+        "kept": "2",
+        "late": "[rule |-> FALSE, postgres |-> TRUE]",
+        "made": "<<1>>",
+        "pc": "<<\"\", \"create_postgres\">>",
+        "puts": "2",
+        "pw": "<<1, 2>>",
+        "saw": "<<[rule |-> FALSE, postgres |-> FALSE], [rule |-> TRUE, postgres |-> FALSE]>>",
+        "shown": "[rule |-> TRUE, postgres |-> FALSE]"
+      }
+    }
+  ],
+  "by": "truefit 0.1.36",
+  "config": "\\* Not promised: two applies at once that both find no password kept.\nCONSTANTS\n    Begins = 2\n    AtOnce = TRUE\nSPECIFICATION Spec\nCHECK_DEADLOCK FALSE\nINVARIANT PostgresPasswordNeverLost\n",
+  "config_file": "models/ApplyAtOnce.cfg",
+  "error": "Invariant PostgresPasswordNeverLost is violated.",
+  "found": "2026-12-08",
+  "hash": "963f2b60b0ca",
+  "invariant": "PostgresPasswordNeverLost",
+  "last": {
+    "error": "Invariant PostgresPasswordNeverLost is violated.",
+    "result": "fails"
+  },
+  "limit": 60,
+  "model": "apply"
+}

@@ -1,5 +1,5 @@
 ------------------------------- MODULE Apply -------------------------------
-(* Two runs of `hoist apply` on one region (ADR 0002), each stopped between *)
+(* Two runs of `hoist apply` on one region (ADR 0007), each stopped between *)
 (* any two calls and run again, and a cloud that shows a create late. The   *)
 (* region lacks two things that need nothing of each other: a rule of its   *)
 (* security group and its Postgres, whose password is kept with optokens.   *)
@@ -146,6 +146,6 @@ StepNeverTakenTwice ==
 (* The password kept is the one every Postgres was made with.              *)
 PostgresPasswordNeverLost == \A i \in DOMAIN made : made[i] = kept
 
-(* Not promised (ADR 0002), and broken: however many applies, one Postgres. *)
+(* Not promised (ADR 0007), and broken: however many applies, one Postgres. *)
 PostgresMadeOnce == Len(made) <= 1
 =============================================================================

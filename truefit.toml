@@ -45,19 +45,15 @@ check = ["test what_the_file_no_longer_wants_is_reported_and_never_deleted"]
 
 [[promise]]
 name = "step-never-taken-twice"
-says = "A step taken that the cloud does not show yet is waited for, never taken twice."
+says = "Within one `apply`, a step taken that the cloud does not show yet is waited for, never taken twice."
 source = "docs/adr/0002-tencent-cloud-through-curl.md:12"
-check = ["test a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice"]
-why = "Within one apply, a single thread, no order of the cloud's answers can break it; the test holds that. Two applies of a region at once, or one run again before the cloud shows a create, are neither simulated nor modelled."
-why_until = "hoist#92"
+check = ["sim", "model apply", "test a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice"]
 
 [[promise]]
 name = "postgres-password-never-lost"
-says = "no Postgres is made while optokens cannot push it, so it is never lost and never seen by an agent."
-source = "docs/adr/0002-tencent-cloud-through-curl.md:13"
-check = ["test no_postgres_is_made_while_its_password_cannot_be_kept", "test apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own"]
-why = "Within one apply the password is kept before the one call that takes it; the tests hold that. Two applies of a region at once, or one run again before the cloud shows the Postgres, keep one password over another, neither simulated nor modelled."
-why_until = "hoist#92"
+says = "A password kept is never written over, and no Postgres is made while optokens cannot read it or push it, so an `apply` stopped anywhere and run again never loses it, and no agent sees it."
+source = "docs/adr/0007-one-apply-of-a-region-at-a-time.md:11"
+check = ["sim", "model apply", "test no_postgres_is_made_while_its_password_cannot_be_kept, apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own"]
 
 [[promise]]
 name = "plan-reads-in-a-dozen-calls"
@@ -118,6 +114,38 @@ name = "batch-fits-within-max"
 says = "A release needs room for one batch more than `desired` within `max`."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:17"
 check = ["test a_batch_must_fit_within_the_group_s_max", "test release_before_apply_a_bad_version_or_a_batch_too_big_rolls_nothing"]
+
+# `hoist apply` twice at once, stopped and run again, the real binary against
+# the stand-ins (crates/hoist/examples/sim.rs); its runs are the model's
+# traces: `tests/sim 7 > run.jsonl; truefit model --trace run.jsonl`.
+[sim]
+run = ["tests/sim"]
+seeds = 20
+code = ["crates/hoist/examples/*.rs", "crates/hoist-service/src/apply.rs", "crates/hoist-core/src/cloud.rs"]
+
+[[model]]
+name = "apply"
+spec = "models/Apply.tla"
+config = "models/Apply.cfg"
+limit = 60
+commit = "cd225f26f0fc2fe4b054cf8e566a621b4a95daca"
+covers = [
+  { action = "Begin", file = "crates/hoist-service/src/apply.rs", function = "apply" },
+  { action = "ReadRule", file = "crates/hoist-service/src/tencent.rs", function = "see" },
+  { action = "ReadPostgres", file = "crates/hoist-service/src/tencent.rs", function = "see" },
+  { action = "NextCall", file = "crates/hoist-core/src/cloud.rs", function = "next" },
+  { action = "CreateRule", file = "crates/hoist-service/src/apply.rs", function = "take" },
+  { action = "Get", file = "crates/hoist-service/src/apply.rs", function = "kept" },
+  { action = "Put", file = "crates/hoist-service/src/apply.rs", function = "keep" },
+  { action = "CreatePostgres", file = "crates/hoist-service/src/apply.rs", function = "take" },
+]
+
+[model.trace]
+pc = "r.state.pc"
+calls = "r.state.calls"
+kept = "r.state.kept"
+made = "r.state.made"
+shown = "r.state.shown"
 
 # The stand-in of curl hoist reaches Tencent Cloud through
 # (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):
