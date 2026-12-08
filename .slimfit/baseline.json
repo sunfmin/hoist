@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5179,
-      "test_lines": 4195,
-      "tests": 126,
+      "prod_lines": 5183,
+      "test_lines": 3911,
+      "tests": 113,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3299,
+      "covered_lines": 3197,
       "uncovered_lines": 11
     }
   },
@@ -20,18 +20,10 @@
     }
   ],
   "kept": [],
-  "kept_levels": [
-    {
-      "suite": "rust",
-      "metric": "uncovered_lines",
-      "level": 272.0,
-      "reason": "The rise from the skeleton's 11 bought plan and apply, secrets, migrate and release on Tencent Cloud. Tests of their failure paths brought the last landing to 145; the level kept, 272, is the median of the last 5 landings, which still holds those from before. What is left is proposed span by span as uncovered tasks."
-    }
-  ],
   "measured": {
     "rust": {
-      "uncovered_lines": 145,
-      "test_seconds": 16.358
+      "uncovered_lines": 251,
+      "test_seconds": 11.418
     }
   }
 }

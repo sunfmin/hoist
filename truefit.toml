@@ -11,7 +11,7 @@ tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'
 name = "keeps-no-state"
 says = "hoist keeps no state of its own: what is wanted is read from the file, what is there from the cloud, on every run."
 source = "docs/adr/0001-declarative-deploys.md:12"
-check = ["test hoist_keeps_no_state_of_its_own"]
+check = ["test apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own"]
 
 [[promise]]
 name = "unknown-field-refused"
@@ -29,13 +29,13 @@ check = ["test of_two_migrates_at_once_only_one_runs_its_command"]
 name = "failed-check-rolls-back"
 says = "A new instance not ready in time, or a 5xx ratio over its bound after a batch, stops the release, and the region is rolled back onto the release before."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:11"
-check = ["test a_release_whose_instances_are_not_ready_in_time_is_rolled_back", "test a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back"]
+check = ["test a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back"]
 
 [[promise]]
 name = "unmeasured-never-passed"
 says = "On it each batch answers `unmeasured`, never passed; only the readiness check guards the release until the listener is layer 7."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:12"
-check = ["test release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing"]
+check = ["test release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back"]
 
 # The stand-in of curl hoist reaches Tencent Cloud through
 # (crates/hoist/examples/fake-curl.rs, run by tests/contract/fake-curl):
