@@ -199,39 +199,6 @@ const MADE: [&str; 12] = [
 ];
 
 #[test]
-fn plan_of_an_empty_account_creates_every_resource_and_writes_nothing() {
-    let account = Account::new("plan-empty");
-    let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
-    assert_eq!(code, 0, "{answer}");
-    let region = &answer["plan"][0];
-    assert_eq!(
-        (region["region"].as_str(), region["location"].as_str()),
-        (Some("intl"), Some("ap-singapore"))
-    );
-    assert_eq!(actions(region), all("create"));
-    assert_eq!(step(region, "vpc")["name"], "shop-intl");
-    assert_eq!(
-        step(region, "bucket")["name"],
-        format!("shop-intl-{APP_ID}")
-    );
-    assert_eq!(region["steps"][4]["name"], "ingress tcp 22 from 10.0.0.0/8");
-    assert!(account.writes().is_empty(), "{:?}", account.writes());
-    let hosts: Vec<_> = account
-        .calls()
-        .iter()
-        .map(|call| call["host"].as_str().unwrap().to_owned())
-        .collect();
-    assert!(
-        hosts.contains(&String::from("vpc.intl.tencentcloudapi.com")),
-        "{hosts:?}"
-    );
-    assert!(
-        hosts.contains(&format!("shop-intl-{APP_ID}.cos.ap-singapore.myqcloud.com")),
-        "{hosts:?}"
-    );
-}
-
-#[test]
 fn plan_answers_every_region_of_the_file_each_on_its_own_site() {
     let account = Account::new("plan-regions");
     let (answer, code) = account.run(&["plan"], &[]);
@@ -258,9 +225,13 @@ fn plan_answers_every_region_of_the_file_each_on_its_own_site() {
     );
 }
 
+/// ADR 0001: what is there is read from the cloud on every run, so a region
+/// applied again is written nothing, an account emptied behind hoist's back
+/// is planned from nothing again, and hoist leaves nothing of its own beside
+/// the file.
 #[test]
-fn apply_makes_the_region_and_applied_again_writes_nothing() {
-    let account = Account::new("apply-twice");
+fn apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own() {
+    let account = Account::new("apply-no-state");
     let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(account.written(), MADE);
@@ -299,16 +270,7 @@ fn apply_makes_the_region_and_applied_again_writes_nothing() {
     assert_eq!(answer["applied"][0]["writes"], json!([]));
     let (answer, _) = account.run(&["plan", "--region", "intl"], &[]);
     assert_eq!(actions(&answer["plan"][0]), all("ok"));
-}
 
-/// ADR 0001: what is there is read from the cloud on every run, so an
-/// account emptied behind hoist's back is planned from nothing again, and
-/// hoist leaves nothing of its own beside the file.
-#[test]
-fn hoist_keeps_no_state_of_its_own() {
-    let account = Account::new("no-state");
-    let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
-    assert_eq!(code, 0, "{answer}");
     let mut left: Vec<_> = std::fs::read_dir(&account.dir)
         .unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap())
@@ -329,10 +291,37 @@ fn hoist_keeps_no_state_of_its_own() {
         ]
     );
 
+    // The account emptied: every resource is planned, and none written.
     std::fs::remove_file(account.dir.join("state.json")).unwrap();
+    account.forget();
     let (answer, code) = account.run(&["plan", "--region", "intl"], &[]);
     assert_eq!(code, 0, "{answer}");
-    assert_eq!(actions(&answer["plan"][0]), all("create"));
+    let region = &answer["plan"][0];
+    assert_eq!(
+        (region["region"].as_str(), region["location"].as_str()),
+        (Some("intl"), Some("ap-singapore"))
+    );
+    assert_eq!(actions(region), all("create"));
+    assert_eq!(step(region, "vpc")["name"], "shop-intl");
+    assert_eq!(
+        step(region, "bucket")["name"],
+        format!("shop-intl-{APP_ID}")
+    );
+    assert_eq!(region["steps"][4]["name"], "ingress tcp 22 from 10.0.0.0/8");
+    assert!(account.writes().is_empty(), "{:?}", account.writes());
+    let hosts: Vec<_> = account
+        .calls()
+        .iter()
+        .map(|call| call["host"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(
+        hosts.contains(&String::from("vpc.intl.tencentcloudapi.com")),
+        "{hosts:?}"
+    );
+    assert!(
+        hosts.contains(&format!("shop-intl-{APP_ID}.cos.ap-singapore.myqcloud.com")),
+        "{hosts:?}"
+    );
 }
 
 #[test]
@@ -783,7 +772,7 @@ fn decoded(text: &Value) -> String {
 }
 
 #[test]
-fn migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it() {
+fn migrate_runs_on_a_one_off_instance_terminated_whether_it_passes_or_is_refused() {
     let account = migratable("migrate");
     account.tat("installed\n{\"before\": 3, \"after\": 5}\n", 0);
     let env = [("HOIST_OP_TOKEN", TOKEN)];
@@ -835,25 +824,21 @@ fn migrate_runs_the_release_s_migration_on_a_one_off_instance_and_terminates_it(
         "{command}"
     );
     assert!(!command.contains(TOKEN), "{command}");
-}
 
-#[test]
-fn a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated() {
-    let account = migratable("migrate-locked");
+    // A migration refused on the instance is passed on as hoist answered it there.
     let locked = r#"{"error": "another", "faults": [{"code": "locked", "message": "another hoist migrate holds the store's migration lock: this one ran nothing", "fix": "wait"}]}"#;
     account.tat(locked, 14);
-    let args = ["migrate", "--version", "v1.4.0", "--region", "intl"];
-    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    let (answer, code) = account.run(&args, &env);
     assert_eq!(
         (answer["faults"][0]["code"].as_str(), code),
         (Some("locked"), 14),
         "{answer}"
     );
-    assert_eq!(account.instances("ap-singapore"), ["TERMINATED"]);
+    assert_eq!(account.instances("ap-singapore"), ["TERMINATED"; 2]);
 
     // A command that ends without hoist's answer is a tool fault naming what it printed.
     account.tat("curl: (22) The requested URL returned error: 404\n", 22);
-    let (answer, code) = account.run(&args, &[("HOIST_OP_TOKEN", TOKEN)]);
+    let (answer, code) = account.run(&args, &env);
     assert_eq!(
         (answer["faults"][0]["code"].as_str(), code),
         (Some("tool"), 11),
@@ -863,10 +848,7 @@ fn a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated(
         answer["error"].as_str().unwrap().contains("404"),
         "{answer}"
     );
-    assert_eq!(
-        account.instances("ap-singapore"),
-        ["TERMINATED", "TERMINATED"]
-    );
+    assert_eq!(account.instances("ap-singapore"), ["TERMINATED"; 3]);
 
     // A migration that ran, its instance not terminated, is no success:
     // the instance left running is named.
@@ -887,7 +869,7 @@ fn a_migration_refused_on_the_instance_is_passed_on_and_the_instance_terminated(
     );
     assert_eq!(
         account.instances("ap-singapore"),
-        ["TERMINATED", "TERMINATED", "RUNNING"]
+        ["TERMINATED", "TERMINATED", "TERMINATED", "RUNNING"]
     );
 }
 
@@ -984,7 +966,7 @@ fn fleet(status: &Value) -> Vec<String> {
 }
 
 #[test]
-fn release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_nothing() {
+fn release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back() {
     let account = applied("release");
     let (answer, code) = account.release("v1.4.0", &[]);
     assert_eq!(code, 0, "{answer}");
@@ -1039,6 +1021,22 @@ fn release_replaces_each_instance_a_batch_at_a_time_and_released_again_changes_n
     let (answer, code) = account.run(&["apply", "--region", "intl"], &[]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(account.written(), Vec::<String>::new());
+
+    // rollback rolls the release before back on.
+    let (answer, code) = account.release("v1.5.0", &[]);
+    assert_eq!(code, 0, "{answer}");
+    let args = ["rollback", "--region", "intl", "--bake", "0"];
+    let (answer, code) = account.run(&args, &[]);
+    assert_eq!(code, 0, "{answer}");
+    let region = &answer["released"][0];
+    assert_eq!(
+        (&region["version"], &region["from"]),
+        (&json!("v1.4.0"), &json!("v1.5.0"))
+    );
+    assert_eq!(region["batches"].as_array().unwrap().len(), 2, "{region}");
+    let status = account.status();
+    assert_eq!(fleet(&status), ["v1.4.0 IN_SERVICE true"; 2]);
+    assert_eq!(status["previous"], "v1.5.0");
 }
 
 #[test]
@@ -1065,8 +1063,8 @@ fn release_runs_the_migration_first() {
 }
 
 #[test]
-fn a_release_whose_instances_are_not_ready_in_time_is_rolled_back() {
-    let account = applied("release-unready");
+fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
+    let account = applied("release-fails");
     let (answer, code) = account.release("v1", &[]);
     assert_eq!(code, 0, "{answer}");
     account.state(|state| state["unready"] = json!(["v2"]));
@@ -1099,26 +1097,20 @@ fn a_release_whose_instances_are_not_ready_in_time_is_rolled_back() {
             "ModifyLaunchConfigurationAttributes"
         ]
     );
-}
 
-#[test]
-fn a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back() {
-    let account = applied("release-5xx");
-    let (answer, code) = account.release("v1", &[]);
-    assert_eq!(code, 0, "{answer}");
     // A layer-7 listener, whose 5xx the load balancer counts: 2.5%.
     account.state(|state| {
         state["regions"]["ap-singapore"]["listeners"][0]["Protocol"] = json!("HTTP");
         state["monitor"] = json!({"ClbHttp5xx": [30, 20], "TotalReq": [1000, 1000]});
     });
-    let (answer, code) = account.release("v2", &["--max-5xx", "5"]);
+    let (answer, code) = account.release("v3", &["--max-5xx", "5"]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(
         answer["released"][0]["batches"][0]["errors"],
         json!({"check": "measured", "errors": 50, "requests": 2000})
     );
 
-    let (answer, code) = account.release("v3", &["--max-5xx", "1"]);
+    let (answer, code) = account.release("v4", &["--max-5xx", "1"]);
     assert_eq!(
         (answer["faults"][0]["code"].as_str(), code),
         (Some("rolled_back"), 17),
@@ -1132,30 +1124,9 @@ fn a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back() {
     let status = account.status();
     assert_eq!(
         (&status["release"], &status["previous"]),
-        (&json!("v2"), &json!("v3"))
+        (&json!("v3"), &json!("v4"))
     );
-    assert_eq!(fleet(&status), ["v2 IN_SERVICE true"; 2]);
-}
-
-#[test]
-fn rollback_rolls_the_release_before_back_on() {
-    let account = applied("rollback");
-    for version in ["v1", "v2"] {
-        let (answer, code) = account.release(version, &[]);
-        assert_eq!(code, 0, "{answer}");
-    }
-    let args = ["rollback", "--region", "intl", "--bake", "0"];
-    let (answer, code) = account.run(&args, &[]);
-    assert_eq!(code, 0, "{answer}");
-    let region = &answer["released"][0];
-    assert_eq!(
-        (&region["version"], &region["from"]),
-        (&json!("v1"), &json!("v2"))
-    );
-    assert_eq!(region["batches"].as_array().unwrap().len(), 2);
-    let status = account.status();
-    assert_eq!(fleet(&status), ["v1 IN_SERVICE true"; 2]);
-    assert_eq!(status["previous"], "v2");
+    assert_eq!(fleet(&status), ["v3 IN_SERVICE true"; 2]);
 }
 
 #[test]
