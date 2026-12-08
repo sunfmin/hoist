@@ -585,6 +585,27 @@ fn a_write_the_cloud_refuses_stops_apply_and_exits_10() {
 }
 
 #[test]
+fn a_bucket_the_cloud_refuses_is_named_with_what_cos_said() {
+    let account = applied("bucket-refused");
+    account.state(|state| state["buckets"] = json!({}));
+    let (answer, code) = account.run(
+        &["apply", "--region", "intl"],
+        &[("FAKE_CURL_FAULT", "refused")],
+    );
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("cloud"), 10),
+        "{answer}"
+    );
+    let message = answer["error"].as_str().unwrap();
+    assert!(
+        message.contains("PutBucket: InvalidBucketName")
+            && message.contains("The bucket name is not valid."),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_cloud_out_of_reach_is_a_tool_fault_and_exits_11() {
     let account = Account::new("unreachable");
     let (answer, code) = account.run(
@@ -1123,6 +1144,33 @@ fn release_runs_the_migration_first() {
             "TerminateInstances",
             "ModifyLaunchConfigurationAttributes"
         ]
+    );
+}
+
+#[test]
+fn an_instance_whose_service_does_not_stop_is_kept_and_the_release_run_again_goes_on() {
+    let account = applied("release-undrained");
+    account.tat("", 1);
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("tool"), 11),
+        "{answer}"
+    );
+    let message = answer["error"].as_str().unwrap();
+    assert!(message.contains("exit 1"), "{message}");
+    assert!(message.contains("still in the group"), "{message}");
+    let written = account.written();
+    assert_eq!(written.last().unwrap(), "RunCommand", "{written:?}");
+    assert!(!written.contains(&String::from("RemoveInstances")));
+
+    account.tat("", 0);
+    let (answer, code) = account.release("v1", &[]);
+    assert_eq!(code, 0, "{answer}");
+    let running = fleet(&account.status());
+    assert!(
+        running.iter().all(|one| one == "v1 IN_SERVICE true"),
+        "{running:?}"
     );
 }
 
