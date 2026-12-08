@@ -1,0 +1,16 @@
+{
+  "tree": "924d477d231f5144f2ff39c323e4e49277aacf00+bf008237e0789af4",
+  "picker": "codex:01a256d5-263e-7e13-b3b6-23b6b5084dd4:default",
+  "author": "claude-code:b5762061-d051-55cb-be79-693b9c9e88b8:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/cloud.rs:905:37: replace && with || in made_twice",
+        "why": "The duplicate fixture copies both the name and the tag, so it does not check whether a resource matching only one is wrongly counted as a duplicate.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 34
+}
