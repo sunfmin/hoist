@@ -2,8 +2,10 @@
 //! world, asks `hoist_core` what to do, and does it; the binary calls it
 //! in-process, and with `serve` a server calls it for a client.
 
+mod apply;
 mod curl;
 mod migrate_run;
+mod one_off;
 mod rollout;
 mod secrets;
 mod tc3;
@@ -107,7 +109,7 @@ fn plan(dir: &str, only: Option<&str>) -> Answer {
     let mut plan = Vec::new();
     let mut faults = Vec::new();
     for client in reached.clients() {
-        match tencent::plan(&client, &script) {
+        match apply::plan(&client, &script) {
             Ok(region) => plan.push(region),
             Err(fault) => faults.push(fault),
         }
@@ -142,7 +144,7 @@ fn apply(dir: &str, only: Option<&str>, dry_run: bool) -> Answer {
     };
     let mut applied = Vec::new();
     for client in reached.clients() {
-        match tencent::apply(&client, &script) {
+        match apply::apply(&client, &script) {
             Ok(region) => applied.push(region),
             Err(fault) => return Answer::refused(vec![fault]),
         }
@@ -165,14 +167,14 @@ fn run_migrate(dir: &str, only: Option<&str>, version: &str) -> Answer {
         Ok(None) => return Answer::refused(vec![migrate::unconfigured()]),
         Err(fault) => return Answer::refused(vec![fault]),
     };
-    let migration = tencent::Migration {
+    let migration = one_off::Migration {
         version,
         user_data: &user_data,
         command: &command,
     };
     let mut migrated = Vec::new();
     for client in reached.clients() {
-        match tencent::migrate(&client, &migration) {
+        match one_off::migrate(&client, &migration) {
             Ok(region) => migrated.push(region),
             Err(faults) => return Answer::refused(faults),
         }
@@ -231,12 +233,12 @@ fn run_release(
         };
         let migrate = |version: &str| match &prepared {
             Some((user_data, command)) => {
-                let migration = tencent::Migration {
+                let migration = one_off::Migration {
                     version,
                     user_data,
                     command,
                 };
-                tencent::migrate(&client, &migration).map(|migrated| Some(migrated.versions))
+                one_off::migrate(&client, &migration).map(|migrated| Some(migrated.versions))
             }
             None => Ok(None),
         };
