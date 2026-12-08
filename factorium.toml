@@ -2,12 +2,12 @@
 # (`agent-cli help gate`).
 [gate]
 fast = "./gate.sh"
-# Set as `agent-cli help gate` says: about twice the slowest `./gate.sh` at the
-# load this host's gates run at. Cold, from no target/, under `factorium worker
-# exclusive`, it took 62s at factorium's load 155 to 169 (percent of the 18
-# cores); the slowest of 12 landings' gates took 86s at load 172, and one at
-# load 300 took 42s.
-fast_limit = 180
+# Set as `agent-cli help gate` says: the floor it gives, since twice the
+# slowest `./gate.sh` at the load this host's gates run at is under it. Cold,
+# from no target/, under `factorium worker exclusive`, it took 62s at
+# factorium's load 155 to 169 (percent of the 18 cores); the slowest of 12
+# landings' gates took 86s at load 172, and one at load 300 took 42s.
+fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
 regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
@@ -27,6 +27,6 @@ limit = 2700
 # What finds debt, not regressions: each fit files its tasks as issues here,
 # and agent-cli the tool's drift from the rules.
 [idle]
-tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all --sample 5 && truefit next --all && docfit next --all && agent-cli next --all"
+tasks = "slimfit --version && truefit --version && docfit --version && agent-cli --version && slimfit next --all && truefit next --all && docfit next --all && agent-cli next --all"
 every = 86400
 limit = 3600
