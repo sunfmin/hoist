@@ -32,8 +32,9 @@ args = ["serve", "--listen", "0.0.0.0:{port}"]
 # token = "GITHUB_TOKEN"
 
 [secrets]
-# Where the binary's environment comes from. `optokens`: the Profile
-# `profile`, read by hoist at `apply` and handed to each instance.
+# Where `hoist apply` keeps the password of each Postgres it makes.
+# `optokens`: the Profile `profile`, Field `POSTGRES_PASSWORD_<REGION>`. No
+# instance reads the Profile: the service's environment is [secrets.env].
 source = "optokens"
 profile = "{service}"
 
