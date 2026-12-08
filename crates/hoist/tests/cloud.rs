@@ -1104,21 +1104,19 @@ fn a_release_whose_instances_are_not_ready_in_time_is_rolled_back() {
 #[test]
 fn a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back() {
     let account = applied("release-5xx");
-    let (answer, code) = account.release("v1", &[]);
-    assert_eq!(code, 0, "{answer}");
     // A layer-7 listener, whose 5xx the load balancer counts: 2.5%.
     account.state(|state| {
         state["regions"]["ap-singapore"]["listeners"][0]["Protocol"] = json!("HTTP");
         state["monitor"] = json!({"ClbHttp5xx": [30, 20], "TotalReq": [1000, 1000]});
     });
-    let (answer, code) = account.release("v2", &["--max-5xx", "5"]);
+    let (answer, code) = account.release("v1", &["--max-5xx", "5", "--batch", "2"]);
     assert_eq!(code, 0, "{answer}");
     assert_eq!(
         answer["released"][0]["batches"][0]["errors"],
         json!({"check": "measured", "errors": 50, "requests": 2000})
     );
 
-    let (answer, code) = account.release("v3", &["--max-5xx", "1"]);
+    let (answer, code) = account.release("v2", &["--max-5xx", "1"]);
     assert_eq!(
         (answer["faults"][0]["code"].as_str(), code),
         (Some("rolled_back"), 17),
@@ -1132,9 +1130,9 @@ fn a_release_whose_5xx_ratio_is_over_its_bound_is_rolled_back() {
     let status = account.status();
     assert_eq!(
         (&status["release"], &status["previous"]),
-        (&json!("v2"), &json!("v3"))
+        (&json!("v1"), &json!("v2"))
     );
-    assert_eq!(fleet(&status), ["v2 IN_SERVICE true"; 2]);
+    assert_eq!(fleet(&status), ["v1 IN_SERVICE true"; 2]);
 }
 
 #[test]
