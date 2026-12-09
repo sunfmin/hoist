@@ -57,6 +57,15 @@
       "function": "Client::call (closure)",
       "hash": "5e69ee2c9c665ed8",
       "reason": "A cloud answer that is not JSON: the answer is what the curl process printed, so only a test spawning the binary and a curl stand-in made to print non-JSON reaches it; no fast test can, and hoist-service has no seam below curl to put one at."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/rollout.rs",
+      "start": 381,
+      "end": 385,
+      "function": "region (closure)",
+      "hash": "24a1355f3a59e9de",
+      "reason": "A rollback that stops on its own check too: reached only after a release fails and its rollback's batch fails the load balancer's check, each step a curl process through the binary (the stand-in in tests); no fast test reaches it, and a binary test of it is another second of process spawns."
     }
   ],
   "kept_levels": [
