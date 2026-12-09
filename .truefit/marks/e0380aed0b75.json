@@ -1,0 +1,5 @@
+{
+  "mark": "promise",
+  "sentence": "**A resource made twice is reported, never chosen between.**",
+  "source": "docs/adr/0007-one-apply-of-a-region-at-a-time.md:10"
+}

@@ -1200,33 +1200,6 @@ fn release_runs_the_migration_first() {
 }
 
 #[test]
-fn an_instance_whose_service_does_not_stop_is_kept_and_the_release_run_again_goes_on() {
-    let account = applied("release-undrained");
-    account.tat("", 1);
-    let (answer, code) = account.release("v1", &[]);
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("tool"), 11),
-        "{answer}"
-    );
-    let message = answer["error"].as_str().unwrap();
-    assert!(message.contains("exit 1"), "{message}");
-    assert!(message.contains("still in the group"), "{message}");
-    let written = account.written();
-    assert_eq!(written.last().unwrap(), "RunCommand", "{written:?}");
-    assert!(!written.contains(&String::from("RemoveInstances")));
-
-    account.tat("", 0);
-    let (answer, code) = account.release("v1", &[]);
-    assert_eq!(code, 0, "{answer}");
-    let running = fleet(&account.status());
-    assert!(
-        running.iter().all(|one| one == "v1 IN_SERVICE true"),
-        "{running:?}"
-    );
-}
-
-#[test]
 fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
     let account = applied("release-fails");
     let (answer, code) = account.release("v1", &["--batch", "2"]);

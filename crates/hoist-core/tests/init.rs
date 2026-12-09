@@ -39,16 +39,22 @@ fn no_file_is_written_whole_with_its_undo() {
 }
 
 #[test]
-fn the_file_it_writes_is_left_as_it_is() {
+fn the_file_it_writes_is_left_as_it_is_and_remove_with_no_file_changes_nothing() {
     let written = config::template("shop");
-    let (step, answer) = init::decide(&WRITE, Some(&written));
-    assert_eq!(step, Step::Nothing);
-    let expected = Answer::Init {
-        path: String::from("./hoist.toml"),
-        changed: false,
-        undo: None,
-    };
-    assert_eq!(answer, expected);
+    let cases = [
+        ("init of the file it writes", WRITE, Some(written.as_str())),
+        ("remove with no file", REMOVE, None),
+    ];
+    for (case, init, file) in cases {
+        let (step, answer) = init::decide(&init, file);
+        assert_eq!(step, Step::Nothing, "{case}");
+        let expected = Answer::Init {
+            path: String::from("./hoist.toml"),
+            changed: false,
+            undo: None,
+        };
+        assert_eq!(answer, expected, "{case}");
+    }
 }
 
 #[test]
@@ -82,20 +88,6 @@ fn remove_never_removes_an_edited_file() {
         (step, refusal(&answer)),
         (Step::Nothing, Some(Refusal::Edited))
     );
-}
-
-#[test]
-fn remove_with_no_file_changes_nothing() {
-    let (step, answer) = init::decide(&REMOVE, None);
-    assert_eq!(step, Step::Nothing);
-    assert!(matches!(
-        answer,
-        Answer::Init {
-            changed: false,
-            undo: None,
-            ..
-        }
-    ));
 }
 
 #[test]

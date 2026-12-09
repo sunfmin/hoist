@@ -50,6 +50,14 @@ source = "docs/adr/0002-tencent-cloud-through-curl.md:12"
 check = ["sim", "model apply", "test a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice"]
 
 [[promise]]
+name = "made-twice-reported"
+says = "**A resource made twice is reported, never chosen between.**"
+source = "docs/adr/0007-one-apply-of-a-region-at-a-time.md:10"
+check = ["test a_resource_made_twice_is_reported_by_each_id_and_neither_is_written"]
+why = "What runs at once can make a resource twice, which is not promised; this promise is of one plan of what one read shows, a pure function of it (cloud::plan), so no order of runs changes what it decides of two resources seen."
+why_forever = true
+
+[[promise]]
 name = "postgres-password-never-lost"
 says = "A password kept is never written over, and no Postgres is made while optokens cannot read it or push it, so an `apply` stopped anywhere and run again never loses it, and no agent sees it."
 source = "docs/adr/0007-one-apply-of-a-region-at-a-time.md:11"

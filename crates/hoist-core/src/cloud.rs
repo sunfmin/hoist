@@ -1621,18 +1621,7 @@ fn plan_scaling(want: &Want, seen: &Seen, parts: &Parts, steps: &mut Vec<Planned
 
 fn plan_postgres(want: &Want, seen: &Seen, parts: &Parts, steps: &mut Vec<Planned>) {
     let postgres = &want.region.postgres;
-    let Some((cores, memory)) = postgres.size() else {
-        let why = format!(
-            "postgres.spec \"{}\" is not `<cores>C<memory>G`",
-            postgres.spec
-        );
-        push(
-            steps,
-            said(step(Kind::Postgres, &want.name, Action::Manual, None), why),
-            None,
-        );
-        return;
-    };
+    let (cores, memory) = (postgres.cores, postgres.memory);
     if made_twice(want, Kind::Postgres, &seen.databases, steps) {
         return;
     }

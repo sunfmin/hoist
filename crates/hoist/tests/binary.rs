@@ -131,7 +131,8 @@ fn init_writes_a_file_check_reads() {
 }
 
 #[test]
-fn init_run_twice_changes_nothing_and_its_undo_restores_the_directory() {
+fn init_run_twice_changes_nothing_never_removes_an_edited_file_and_its_undo_restores_the_directory()
+{
     let dir = scratch("init-twice-undo");
     let (answer, _) = run(in_dir(&dir, &["init", "--service", "shop"]));
     let undo = answer["undo"][0].as_str().unwrap();
@@ -139,6 +140,14 @@ fn init_run_twice_changes_nothing_and_its_undo_restores_the_directory() {
     assert_eq!(code, 0, "second init: {again}");
     assert_eq!(again["changed"], false, "second init: {again}");
     assert!(again.get("undo").is_none(), "second init: {again}");
+    // The file is not the one init writes for `other`: edited, kept.
+    let (edited, code) = run(in_dir(&dir, &["init", "--service", "other", "--remove"]));
+    assert_eq!(
+        (edited["faults"][0]["code"].as_str(), code),
+        (Some("edited"), 7),
+        "remove of an edited file: {edited}"
+    );
+    assert!(dir.join("hoist.toml").exists(), "an edited file is kept");
     let words = undo.split(' ').skip(1).collect::<Vec<_>>();
     assert_eq!(
         words,
@@ -185,18 +194,6 @@ fn init_never_writes_over_another_file_and_exits_6() {
         std::fs::read_to_string(dir.join("hoist.toml")).unwrap(),
         "version = 1\n"
     );
-}
-
-#[test]
-fn init_remove_never_removes_an_edited_file_and_exits_7() {
-    let dir = scratch("init-edited");
-    run(in_dir(&dir, &["init", "--service", "shop"]));
-    let (answer, code) = run(in_dir(&dir, &["init", "--service", "other", "--remove"]));
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("edited"), 7)
-    );
-    assert!(dir.join("hoist.toml").exists());
 }
 
 #[test]
