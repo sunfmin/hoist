@@ -106,6 +106,42 @@
       "test": "hoist-core::init::remove_removes_the_file_it_wrote_and_its_undo_writes_it_again",
       "hash": "d979f821957784e1",
       "reason": "It asserts Step::Remove and the undo that writes the file again exactly; the binary run-twice test asserts only that the file is gone."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::a_fingerprint_is_short_and_tells_scripts_apart",
+      "hash": "b2143daf18cdc789",
+      "reason": "It asserts a fingerprint's length, that it tells two scripts apart and is stable; the binary apply test asserts only that the token is not shown."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::a_token_is_one_word_of_printable_ascii",
+      "hash": "fcada20f0cebef7b",
+      "reason": "It asserts which strings are a token (empty, two words, a line break refused); the binary apply test passes one good token."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::secrets_env_reads_each_variable_and_its_reference",
+      "hash": "adca423bcc5fa500",
+      "reason": "It asserts the profile, a reference read and the vault of secrets.env; the service's check test asserts its answer never holds a value."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bound",
+      "hash": "e615ea9d44ed99f2",
+      "reason": "It asserts the script's release fetch, its stamp, its stop bound, and no fetch before a release; the binary rollback test asserts none of the script's text."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::the_template_names_no_secret_and_parses",
+      "hash": "8405c81d9fe085c6",
+      "reason": "It asserts the template names no secret; the secrets.env test parses another file and asserts its references."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::with_no_secret_the_script_holds_no_token_and_reads_no_vault",
+      "hash": "978d92acf5ea1862",
+      "reason": "It asserts a script with no secret holds no token and no --token-url; the other asserts a script with secrets holds them: opposite inputs, opposite assertions."
     }
   ],
   "kept_spans": [
