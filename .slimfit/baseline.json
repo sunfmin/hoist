@@ -188,6 +188,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep already: plan and next are the interface, behind them each resource's step from what was read; its size is one function per resource Tencent Cloud makes, and splitting them into files would move lines, not hide more. Its 6 commits each added a resource or a rule of one."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/lib.rs",
+      "prod_lines": 350,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "Deep already: handle is the one function every command runs through, and the rest is each command's read-decide-write; its churn is a new arm per new command (migrate, release, status), the one place a command is wired, not a seam leaking."
     }
   ],
   "kept_spans": [
