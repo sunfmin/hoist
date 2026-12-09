@@ -180,6 +180,16 @@
       "reason": "Its time is real processes: the real binary applies a region, a release that stops on a service that does not stop, the release run again, and status, each cloud call a curl process; each run is asserted."
     }
   ],
+  "kept_files": [
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/cloud.rs",
+      "prod_lines": 1536,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep already: plan and next are the interface, behind them each resource's step from what was read; its size is one function per resource Tencent Cloud makes, and splitting them into files would move lines, not hide more. Its 6 commits each added a resource or a rule of one."
+    }
+  ],
   "kept_spans": [
     {
       "suite": "rust",
