@@ -48,6 +48,15 @@
       "function": "unsettled",
       "hash": "9ad3e499f0c338ba",
       "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/tencent.rs",
+      "start": 83,
+      "end": 88,
+      "function": "Client::call (closure)",
+      "hash": "5e69ee2c9c665ed8",
+      "reason": "A cloud answer that is not JSON: the answer is what the curl process printed, so only a test spawning the binary and a curl stand-in made to print non-JSON reaches it; no fast test can, and hoist-service has no seam below curl to put one at."
     }
   ],
   "kept_levels": [
