@@ -28,6 +28,24 @@
       "seconds": 1.292,
       "suite_seconds": 16.391,
       "reason": "Its time is real processes: the real binary runs apply, a release that passes, one not ready in time, one whose 5xx ratio passes, one over its bound with its roll back, and status, each cloud call a curl it spawns. Each run is asserted or makes what the next one needs."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back",
+      "hash": "560cdef604dece42",
+      "reason": "It asserts a release that passes: its batches, its writes in order, the launch configuration's tags and script, the status after, a release run again and rollback; the other test asserts a release that stops on a service that does not stop, none of which these map to, and folding them would put a failure path into the happy path's write list."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back",
+      "hash": "dc8f504f59b926fa",
+      "reason": "It asserts the rollback of a release not ready in time and of one over its 5xx bound, and a measured 5xx ratio that passes; the other test asserts a service that does not stop, none of these, and its setup (unready, layer-7 listener) would change what the other checks."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own",
+      "hash": "dc0e6fbc6b0a7015",
+      "reason": "It asserts ADR 0001's promises: a region made once in order, the password kept, nothing on curl's command line, a dozen reads, no state beside the file, an emptied account planned again; the drift test asserts updates of a changed file, none of these, and each is a truefit promise's own check."
     }
   ],
   "kept_spans": [
