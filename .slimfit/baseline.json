@@ -224,6 +224,12 @@
       "metric": "uncovered_lines",
       "level": 251.0,
       "reason": "The rise from the skeleton's 11 bought plan and apply, secrets, migrate and release on Tencent Cloud. Tests of their failure paths brought it from 251 to 145 lines; the level kept is the median of the last 5 landings, which still holds those from before. What is left is proposed span by span as uncovered tasks."
+    },
+    {
+      "suite": "rust",
+      "metric": "test_seconds",
+      "level": 19.571,
+      "reason": "The rise from 2.8s bought the binary's tests of plan, apply, release, rollback, status and migrate against the curl and optokens stand-ins, each cloud call a process; redundant ones were merged or deleted (hoist#80, and here one release test and three setups: 19.57s to 16.99s measured), and the slowest are kept as slow because their time is those processes."
     }
   ],
   "measured": {
