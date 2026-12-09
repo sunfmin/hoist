@@ -38,6 +38,12 @@ agent_help::binary!(BINARY);
 #[doc = "```"]
 pub struct Formats;
 
+// How hoist itself is checked, and what each file of its repository is for.
+#[derive(agent_help::Topic)]
+#[topic(name = "develop")]
+#[doc = include_str!("develop.md")]
+pub struct Develop;
+
 /// A command, as data: what the binary parsed, and the body of its HTTP call.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]

@@ -12,7 +12,7 @@ use agent_help::{DryRun, Help};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, error::ErrorKind};
 
 // Apart from the imports above, so its place does not hang on the name.
-use hoist_core::{Answer, Formats, Refusal, Request, VERSION};
+use hoist_core::{Answer, Develop, Formats, Refusal, Request, VERSION};
 #[cfg(feature = "local")]
 use hoist_service as service;
 
@@ -21,7 +21,7 @@ compile_error!("no transport: build with the feature `local`");
 
 /// hoist: puts a stateless service binary into production on a cloud's virtual machines, from one declared `hoist.toml`.
 ///
-/// A service is one binary, run on the virtual machines of a cloud's scaling group behind a load balancer, with a managed Postgres and an object storage bucket, in one or more regions. Its repository holds one `hoist.toml` saying what that is to look like ([formats](help:formats)); hoist makes the cloud match it, and running it again changes nothing more. hoist itself holds no service's configuration: which variables a service gets in production, and everything else declared of it, is in that service's `hoist.toml`, and a repository without one declares no deployment. hoist orchestrates no containers and steers no traffic but by the load balancer's health check.
+/// A service is one binary, run on the virtual machines of a cloud's scaling group behind a load balancer, with a managed Postgres and an object storage bucket, in one or more regions. Its repository holds one `hoist.toml` saying what that is to look like ([formats](help:formats)); hoist makes the cloud match it, and running it again changes nothing more. hoist itself holds no service's configuration: which variables a service gets in production, and everything else declared of it, is in that service's `hoist.toml`, and a repository without one declares no deployment. hoist orchestrates no containers and steers no traffic but by the load balancer's health check. How hoist itself is checked, and what each file of its repository is for, is [develop](help:develop).
 ///
 /// Every command prints one JSON object on stdout. A refused command prints `{"error": "…", "faults": [{"code", "message", "fix"}]}` and exits non-zero; its codes:
 ///
@@ -427,6 +427,7 @@ fn help() -> Help {
     Help::new(Cli::command())
         .table::<Refusal>("refusal")
         .topic::<Formats>()
+        .topic::<Develop>()
 }
 
 /// What the binary prints: Markdown help, or one JSON answer.
