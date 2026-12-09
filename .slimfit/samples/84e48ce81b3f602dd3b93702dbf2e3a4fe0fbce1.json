@@ -1,0 +1,13 @@
+{
+  "tip": "84e48ce81b3f602dd3b93702dbf2e3a4fe0fbce1",
+  "from": "888e309e79774da367a0457398d17475509cdf44",
+  "pool": 1,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist/src/lib.rs:427:5: replace help -> Help with Default::default()",
+        "outcome": "unviable"
+      }
+    ]
+  }
+}

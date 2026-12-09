@@ -1,0 +1,7 @@
+{
+  "tree": "84e48ce81b3f602dd3b93702dbf2e3a4fe0fbce1+d1fba762150c532c",
+  "picker": "codex:01a25ac3-9af3-7f71-b1c4-01f6b329d19c:default",
+  "author": "claude-code:12d1da01-87cd-541f-bc1d-d7bd8742508c:opus",
+  "none": "The sole mutant replaces the entire help builder, so it either fails to build or removes existing help along with the new develop topic. It cannot isolate whether the tests cover the new registration.",
+  "added_lines": 6
+}
