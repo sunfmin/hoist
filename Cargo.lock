@@ -818,7 +818,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 [[package]]
 name = "opcore"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/opcore?rev=453aaa0ce1e31fc7b5fda919222e2f8f5138b81a#453aaa0ce1e31fc7b5fda919222e2f8f5138b81a"
+source = "git+https://github.com/sunfmin/opcore?rev=07c7d8e26b957f1e66da58da160e347ea37f48d5#07c7d8e26b957f1e66da58da160e347ea37f48d5"
 dependencies = [
  "chacha20poly1305 0.11.0",
  "factum",
