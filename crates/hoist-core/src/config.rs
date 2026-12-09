@@ -194,22 +194,21 @@ pub struct LoadBalancer {
     pub health_check: String,
 }
 
-/// A region's managed Postgres.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A region's managed Postgres: its spec read as cores and memory.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Postgres {
     pub version: String,
-    pub spec: String,
+    pub cores: u32,
+    /// In GB.
+    pub memory: u32,
     pub storage_gb: u32,
 }
 
-impl Postgres {
-    /// Its spec, `<cores>C<memory in GB>G`, as cores and GB: none when the
-    /// spec is not so.
-    pub fn size(&self) -> Option<(u32, u32)> {
-        let (cores, memory) = self.spec.strip_suffix('G')?.split_once('C')?;
-        Some((count(cores)?, count(memory)?))
-    }
+/// `spec`, `<cores>C<memory in GB>G`, as cores and GB: none when it is not
+/// so.
+fn size(spec: &str) -> Option<(u32, u32)> {
+    let (cores, memory) = spec.strip_suffix('G')?.split_once('C')?;
+    Some((count(cores)?, count(memory)?))
 }
 
 /// `text` as a count from 1, digits alone.
@@ -269,10 +268,18 @@ struct RawRegion {
     instance: Instance,
     scaling: RawScaling,
     load_balancer: LoadBalancer,
-    postgres: Postgres,
+    postgres: RawPostgres,
     bucket: Bucket,
     #[serde(default)]
     ingress: Vec<Ingress>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawPostgres {
+    version: String,
+    spec: String,
+    storage_gb: u32,
 }
 
 #[derive(Deserialize)]
@@ -491,7 +498,8 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
         let fix = format!("set postgres.storage_gb to {STORAGE_MIN} or more");
         faults.push(invalid(message, fix));
     }
-    if raw.postgres.size().is_none() {
+    let size = size(&raw.postgres.spec);
+    if size.is_none() {
         let spec = &raw.postgres.spec;
         let message = format!("{at}: postgres.spec \"{spec}\" is not `<cores>C<memory>G`");
         let fix = String::from("write postgres.spec as cores and memory in GB, as `2C4G`");
@@ -508,6 +516,7 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
     if faults.len() != count {
         return None;
     }
+    let (cores, memory) = size?;
     Some(Region {
         name: raw.name,
         cloud: raw.cloud,
@@ -516,7 +525,12 @@ fn check_region(raw: RawRegion, before: &[Region], faults: &mut Vec<Fault>) -> O
         instance: raw.instance,
         scaling: scaling?,
         load_balancer: raw.load_balancer,
-        postgres: raw.postgres,
+        postgres: Postgres {
+            version: raw.postgres.version,
+            cores,
+            memory,
+            storage_gb: raw.postgres.storage_gb,
+        },
         bucket: raw.bucket,
         ingress: raw.ingress,
     })
