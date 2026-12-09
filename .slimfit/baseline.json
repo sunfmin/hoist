@@ -169,6 +169,15 @@
       "seconds": 1.059,
       "suite_seconds": 16.986,
       "reason": "Its time is real processes: the real binary applies a region and runs migrate twice, one passing and one refused, each launching, waiting on and terminating a one-off instance through curl processes; each run is asserted."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::an_instance_whose_service_does_not_stop_stays_in_the_group_until_the_release_runs_again",
+      "kind": "slow-test",
+      "hash": "de8cc9409a49197d",
+      "seconds": 1.051,
+      "suite_seconds": 16.986,
+      "reason": "Its time is real processes: the real binary applies a region, a release that stops on a service that does not stop, the release run again, and status, each cloud call a curl process; each run is asserted."
     }
   ],
   "kept_spans": [
