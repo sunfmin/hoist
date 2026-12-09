@@ -30,6 +30,17 @@
       "reason": "Its time is real processes: the real binary runs apply, a release that passes, one not ready in time, one whose 5xx ratio passes, one over its bound with its roll back, and status, each cloud call a curl it spawns. Each run is asserted or makes what the next one needs."
     }
   ],
+  "kept_spans": [
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/apply.rs",
+      "start": 78,
+      "end": 89,
+      "function": "apply (closure)",
+      "hash": "6d2c9c8e8c321c7b",
+      "reason": "apply's give-up after ROUNDS (120) reads of a region that never settles: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one; the code it runs, after(), is covered by the write-failure tests."
+    }
+  ],
   "kept_levels": [
     {
       "suite": "rust",
