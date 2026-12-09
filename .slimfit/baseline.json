@@ -70,6 +70,42 @@
       "test": "hoist-core::config::ingress_may_be_left_out",
       "hash": "d7add7ae4b893e5a",
       "reason": "It asserts a file without ingress parses; the resource-name test asserts name lengths, no ingress."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::every_name_init_takes_writes_a_file_that_parses",
+      "hash": "cb07e9bd0c8e6df1",
+      "reason": "It asserts every name init takes, the longest included, writes a file that parses as that service; the template test parses shop alone and asserts no secret."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::a_service_that_is_not_a_name_is_invalid_and_its_fix_names_the_flag",
+      "hash": "99e6d2082011336b",
+      "reason": "It asserts init::decide's Step::Nothing and its fix at the pure seam in milliseconds; the binary test asserts the exit code through a process, never the step."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::another_file_is_never_written_over",
+      "hash": "feeae71239484b29",
+      "reason": "It asserts init::decide's Step::Nothing and the Exists refusal at the pure seam; the binary test asserts the exit and file through a process."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::no_file_is_written_whole_with_its_undo",
+      "hash": "2d5131557be53a55",
+      "reason": "It asserts the step writes the template whole and the undo command exactly; the dry-run binary test asserts only changed and that no file is written."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::remove_never_removes_an_edited_file",
+      "hash": "2d7cc7e9ef3cb312",
+      "reason": "It asserts init::decide's Step::Nothing and the Edited refusal at the pure seam; the binary test asserts the exit through a process."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::remove_removes_the_file_it_wrote_and_its_undo_writes_it_again",
+      "hash": "d979f821957784e1",
+      "reason": "It asserts Step::Remove and the undo that writes the file again exactly; the binary run-twice test asserts only that the file is gone."
     }
   ],
   "kept_spans": [
