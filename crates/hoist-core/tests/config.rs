@@ -56,8 +56,26 @@ fn a_binary_token_must_be_a_variable_of_secrets_env() {
 }
 
 #[test]
-fn text_that_is_not_toml_is_malformed() {
-    assert_eq!(codes("version = = 1"), [Refusal::Malformed]);
+fn text_that_is_not_toml_or_not_the_format_s_is_one_malformed_fault() {
+    let cases = [
+        ("not TOML", String::from("version = = 1")),
+        (
+            "a missing key",
+            edited("image = \"img-ubuntu-22.04\"\n", ""),
+        ),
+        (
+            "a value of the wrong type",
+            edited("min = 2", "min = \"two\""),
+        ),
+        ("a negative count", edited("min = 2", "min = -1")),
+        (
+            "an unknown cloud",
+            edited("cloud = \"tencentcloud-cn\"", "cloud = \"aws\""),
+        ),
+    ];
+    for (case, text) in cases {
+        assert_eq!(codes(&text), [Refusal::Malformed], "{case}");
+    }
 }
 
 #[test]
@@ -68,33 +86,6 @@ fn an_unknown_key_is_malformed_naming_it() {
     assert_eq!(faults[0].code, Refusal::Malformed);
     assert!(faults[0].message.contains("portt"), "{}", faults[0].message);
     assert!(faults[0].fix.contains("hoist help formats"));
-}
-
-#[test]
-fn a_missing_key_is_malformed() {
-    assert_eq!(
-        codes(&edited("image = \"img-ubuntu-22.04\"\n", "")),
-        [Refusal::Malformed]
-    );
-}
-
-#[test]
-fn a_value_of_the_wrong_type_is_malformed() {
-    assert_eq!(
-        codes(&edited("min = 2", "min = \"two\"")),
-        [Refusal::Malformed]
-    );
-}
-
-#[test]
-fn an_unknown_cloud_is_malformed() {
-    let text = edited("cloud = \"tencentcloud-cn\"", "cloud = \"aws\"");
-    assert_eq!(codes(&text), [Refusal::Malformed]);
-}
-
-#[test]
-fn a_negative_count_is_malformed() {
-    assert_eq!(codes(&edited("min = 2", "min = -1")), [Refusal::Malformed]);
 }
 
 #[test]
