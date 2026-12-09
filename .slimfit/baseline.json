@@ -160,6 +160,15 @@
       "seconds": 1.148,
       "suite_seconds": 16.986,
       "reason": "Its time is real processes: the real binary applies a region once, then plans and applies it with each resource made twice, each cloud call a curl process; the region must be made through the binary to be seen twice."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::migrate_runs_on_a_one_off_instance_terminated_whether_it_passes_or_is_refused",
+      "kind": "slow-test",
+      "hash": "847e2f6f86a61c5f",
+      "seconds": 1.059,
+      "suite_seconds": 16.986,
+      "reason": "Its time is real processes: the real binary applies a region and runs migrate twice, one passing and one refused, each launching, waiting on and terminating a one-off instance through curl processes; each run is asserted."
     }
   ],
   "kept_spans": [
