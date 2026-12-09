@@ -1,0 +1,33 @@
+{
+  "tip": "b5cf4716d3b5e929c14d9942efbff5777f73aaca",
+  "from": "809bb69f8947c10e22380119a1a8b61317696d94",
+  "pool": 8,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1623:5: replace plan_postgres with ()",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:464:5: replace check_region -> Option<Region> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:210:5: replace size -> Option<(u32, u32)> with None",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:464:5: replace check_region -> Option<Region> with Some(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:210:5: replace size -> Option<(u32, u32)> with Some((1, 0))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:210:5: replace size -> Option<(u32, u32)> with Some((0, 0))",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

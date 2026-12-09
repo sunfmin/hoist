@@ -1,0 +1,54 @@
+{
+  "tree": "b5cf4716d3b5e929c14d9942efbff5777f73aaca+61f03c9fb5655e28",
+  "picker": "codex:01a25b66-443e-7353-9906-3302a6020f00:default",
+  "author": "claude-code:436a0694-0e8a-5916-8b68-ad2b8632e321:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:216:24: replace || with && in count",
+        "why": "A spec such as `+2C4G` may now parse because the digit check is bypassed and Rust accepts a leading plus on an unsigned count.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:1676:63: replace && with || in plan_postgres",
+        "why": "The Postgres planner would accept a partial match, which fixtures where both comparisons agree cannot expose.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/cloud.rs:905:37: replace && with || in made_twice",
+        "why": "Two genuinely matching resources would still be reported, so the duplicate test could miss a resource counted after matching just one criterion.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/rollout.rs:254:65: replace + with * in drain",
+        "why": "The stop-failure scenario supplies an immediate nonzero exit, so it can still pass with the wrong deadline for a stop that hangs.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-service/src/lib.rs:386:23: replace match guard error.kind() == io::ErrorKind::NotFound with true in read",
+        "why": "The merged init scenarios use absent or readable files, so they could miss an unreadable path being treated as absent.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/hoist-core/tests/config.rs:59: text_that_is_not_toml_is_malformed",
+      "crates/hoist-core/tests/config.rs:74: a_missing_key_is_malformed",
+      "crates/hoist-core/tests/config.rs:82: a_value_of_the_wrong_type_is_malformed",
+      "crates/hoist-core/tests/config.rs:90: an_unknown_cloud_is_malformed",
+      "crates/hoist-core/tests/config.rs:96: a_negative_count_is_malformed",
+      "crates/hoist-core/tests/init.rs:42: the_file_it_writes_is_left_as_it_is",
+      "crates/hoist-core/tests/init.rs:88: remove_with_no_file_changes_nothing",
+      "crates/hoist/tests/binary.rs:134: init_run_twice_changes_nothing_and_its_undo_restores_the_directory",
+      "crates/hoist/tests/binary.rs:191: init_remove_never_removes_an_edited_file_and_exits_7",
+      "crates/hoist/tests/cloud.rs:1203: an_instance_whose_service_does_not_stop_is_kept_and_the_release_run_again_goes_on"
+    ]
+  },
+  "added_lines": 24
+}
