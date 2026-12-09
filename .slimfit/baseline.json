@@ -196,6 +196,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "Deep already: handle is the one function every command runs through, and the rest is each command's read-decide-write; its churn is a new arm per new command (migrate, release, status), the one place a command is wired, not a seam leaking."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/config.rs",
+      "prod_lines": 441,
+      "commits_90d": 10,
+      "commits_total": 10,
+      "reason": "Deep already: parse turns hoist.toml into a Config that keeps every rule, each fault named at once, and template writes the file; its churn is new fields of the format. Here it took the Postgres spec's reading too, so plan no longer re-parses it."
     }
   ],
   "kept_spans": [
