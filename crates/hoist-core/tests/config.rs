@@ -212,6 +212,14 @@ fn a_cidr_of_prefix_0_to_32_is_valid() {
 }
 
 #[test]
+fn a_postgres_spec_whose_counts_are_not_digits_alone_is_invalid() {
+    for spec in ["+2C4G", "2C+4G", "C4G", "0C4G"] {
+        let text = edited("spec = \"2C4G\"", &format!("spec = \"{spec}\""));
+        assert_eq!(codes(&text), [Refusal::Invalid], "{spec}");
+    }
+}
+
+#[test]
 fn a_repo_that_is_not_owner_slash_name_is_invalid() {
     for repo in ["shop", "/shop", "owner/", "a/b/c"] {
         let text = edited("repo = \"owner/shop\"", &format!("repo = \"{repo}\""));

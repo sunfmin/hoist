@@ -2,8 +2,8 @@
 
 use hoist_core::{
     cloud::{
-        self, Action, AutoScalingGroup, Bucket, Kind, LaunchConfiguration, Listener, LoadBalancer,
-        Next, Planned, Seen, Subnet, Tag, Vpc,
+        self, Action, AutoScalingGroup, Bucket, Class, Kind, LaunchConfiguration, Listener,
+        LoadBalancer, Next, Planned, Seen, Subnet, Tag, Vpc,
     },
     config::{self, Config},
 };
@@ -236,4 +236,24 @@ fn a_step_taken_that_the_cloud_does_not_show_is_waited_for_never_taken_twice() {
     }
     assert!(taken.contains(&(Kind::Vpc, String::from("shop-intl"))));
     assert_eq!(cloud::next(&planned, &taken), Next::Wait);
+}
+
+#[test]
+fn a_postgres_class_of_the_cores_or_the_memory_alone_is_not_sold() {
+    // The template's spec is 2C4G: a class must match both.
+    for (cores, memory) in [(2, 8192), (4, 4096)] {
+        let seen = Seen {
+            classes: vec![Class {
+                code: String::from("pg-1"),
+                cores,
+                memory,
+            }],
+            ..Seen::default()
+        };
+        let planned = steps(&seen, Kind::Postgres);
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].step.action, Action::Manual, "{cores}C{memory}");
+        let why = planned[0].step.why.as_deref().unwrap();
+        assert!(why.contains("sells no Postgres"), "{why}");
+    }
 }

@@ -1143,6 +1143,8 @@ fn release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_ba
     // stopped, and stopped before it is removed.
     let stop = &account.writes()[3]["body"];
     assert!(decoded(&stop["Content"]).contains("systemctl stop shop.service"));
+    // The agent stops the command past the unit's own stop, with room to spare.
+    assert_eq!(stop["Timeout"], json!(hoist_core::release::STOP_SECS + 30));
     let status = account.status();
     assert_eq!(
         (&status["release"], &status["previous"]),
