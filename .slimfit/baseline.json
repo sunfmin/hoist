@@ -39,6 +39,15 @@
       "function": "apply (closure)",
       "hash": "6d2c9c8e8c321c7b",
       "reason": "apply's give-up after ROUNDS (120) reads of a region that never settles: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one; the code it runs, after(), is covered by the write-failure tests."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/one_off.rs",
+      "start": 117,
+      "end": 123,
+      "function": "unsettled",
+      "hash": "9ad3e499f0c338ba",
+      "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
     }
   ],
   "kept_levels": [
