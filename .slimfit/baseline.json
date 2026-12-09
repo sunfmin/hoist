@@ -142,6 +142,15 @@
       "test": "hoist-core::secrets::with_no_secret_the_script_holds_no_token_and_reads_no_vault",
       "hash": "978d92acf5ea1862",
       "reason": "It asserts a script with no secret holds no token and no --token-url; the other asserts a script with secrets holds them: opposite inputs, opposite assertions."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back",
+      "kind": "slow-test",
+      "hash": "560cdef604dece42",
+      "seconds": 1.452,
+      "suite_seconds": 16.986,
+      "reason": "Its time is real processes: the real binary runs apply, a release of two batches, status, the release again, apply, a second release and rollback, each cloud call a curl process it spawns; each run is asserted or makes what the next needs."
     }
   ],
   "kept_spans": [
