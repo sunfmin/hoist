@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5202,
-      "test_lines": 4775,
-      "tests": 120,
+      "prod_lines": 5206,
+      "test_lines": 4830,
+      "tests": 123,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3312,
+      "covered_lines": 3335,
       "uncovered_lines": 11
     }
   },
@@ -178,6 +178,24 @@
       "test": "hoist::cloud::release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back",
       "hash": "6472a505c601824d",
       "reason": "It asserts a release that passes: its batches, its writes in order, the launch configuration's tags and script, the stop's command and its timeout, the status after, a release run again and rollback; the other test asserts a release that stops on a service that does not stop, none of which these map to, and folding them would put a failure path into the happy path's write list."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::a_version_is_a_tag_without_a_shell_s_characters",
+      "hash": "1aaaac03ba2d71a5",
+      "reason": "it holds is_version to a tag with -rc and +build and to five refusals (empty, ';', space, $( ), '/'); the binary test checks only that 'v1;rm' is a usage fault, through a process"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::the_cloud_s_time_is_china_s",
+      "hash": "18b219198d0571c3",
+      "reason": "it holds cloud_time to exact instants (the epoch, a date, a leap day) in China's time; the binary test runs it at the clock's own time and cannot assert what it prints"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::each_api_is_called_at_its_service_s_version",
+      "hash": "26e82134ebc235f2",
+      "reason": "it holds each API to its service's version; the curl stand-in does not check X-TC-Version, so no binary test asserts it"
     }
   ],
   "kept_files": [
@@ -269,8 +287,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 126,
-      "test_seconds": 17.347
+      "uncovered_lines": 107,
+      "test_seconds": 19.193
     }
   }
 }

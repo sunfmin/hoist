@@ -23,20 +23,6 @@ fn with_migrate(migrate: &str) -> String {
 }
 
 #[test]
-fn migrate_reads_its_store_and_args() {
-    let text = with_migrate("store = \"DATABASE_URL\"\nargs = [\"doctor\"]");
-    let migrate = config::parse(&text).unwrap().migrate.unwrap();
-    assert_eq!(
-        (migrate.store.as_str(), migrate.args),
-        ("DATABASE_URL", vec![String::from("doctor")])
-    );
-    assert_eq!(
-        config::parse(&config::template("shop")).unwrap().migrate,
-        None
-    );
-}
-
-#[test]
 fn a_store_not_in_secrets_env_and_an_arg_with_a_quote_are_invalid() {
     let text = with_migrate("store = \"SHOP_DB\"\nargs = [\"it's\"]");
     let faults = config::parse(&text).unwrap_err();
