@@ -110,14 +110,7 @@ impl Client<'_> {
         body: &Body,
         field: &str,
     ) -> Result<T, Fault> {
-        let response = self.call(api, body)?;
-        let value = response.get(field).cloned().unwrap_or(Value::Null);
-        serde_json::from_value(value).map_err(|error| {
-            tool(format!(
-                "{} answered what hoist cannot read: {error}",
-                api.action()
-            ))
-        })
+        read(api, &self.call(api, body)?, field)
     }
 
     /// `field`, a list of `T`: empty when the cloud answers null.
@@ -214,6 +207,18 @@ impl Client<'_> {
             if message.is_empty() { &said } else { message },
         ))
     }
+}
+
+/// The `field` of `response`, `api`'s answer; one it does not answer is
+/// null.
+fn read<T: DeserializeOwned>(api: Api, response: &Value, field: &str) -> Result<T, Fault> {
+    let value = response.get(field).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(value).map_err(|error| {
+        tool(format!(
+            "{} answered what hoist cannot read: {error}",
+            api.action()
+        ))
+    })
 }
 
 /// The seconds since the Unix epoch.
@@ -440,5 +445,21 @@ mod tests {
             ),
             Body::filter("auto-scaling-group-name", "shop-intl", Body::Number(100))
         );
+    }
+
+    #[test]
+    fn a_field_answered_as_another_type_is_a_tool_fault_naming_the_action() {
+        let response = serde_json::json!({"AppId": "not a number"});
+        let fault = read::<u64>(Api::GetUserAppId, &response, "AppId").unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert!(
+            fault
+                .message
+                .starts_with("GetUserAppId answered what hoist cannot read: "),
+            "{}",
+            fault.message
+        );
+        let read: Option<u64> = read(Api::GetUserAppId, &response, "Missing").unwrap();
+        assert_eq!(read, None, "a field not answered is null");
     }
 }
