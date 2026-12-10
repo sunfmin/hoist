@@ -2,8 +2,8 @@
   "suites": {
     "rust": {
       "prod_lines": 5206,
-      "test_lines": 4830,
-      "tests": 123,
+      "test_lines": 4839,
+      "tests": 122,
       "failures": 0,
       "test_seconds": 0.025,
       "covered_lines": 3335,
@@ -52,12 +52,6 @@
       "test": "hoist-core::config::a_health_check_that_is_not_a_path_is_invalid",
       "hash": "fccebf8af4b3e421",
       "reason": "It asserts the one rule of a health check at the pure seam, in milliseconds; the binary test asserts only a count of two invalid faults through a process, never which rule."
-    },
-    {
-      "suite": "rust",
-      "test": "hoist-core::config::an_unknown_key_is_malformed_naming_it",
-      "hash": "24615203ffd9d57c",
-      "reason": "It asserts the message names the unknown key and the fix names hoist help formats, the check of the promise unknown-field-refused; the table of malformed texts asserts only the code."
     },
     {
       "suite": "rust",
@@ -318,7 +312,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 107,
-      "test_seconds": 19.193
+      "test_seconds": 23.827
     }
   }
 }

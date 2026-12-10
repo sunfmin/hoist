@@ -57,35 +57,44 @@ fn a_binary_token_must_be_a_variable_of_secrets_env() {
 
 #[test]
 fn text_that_is_not_toml_or_not_the_format_s_is_one_malformed_fault() {
+    // Each case, and the key its fault names, if it names one.
     let cases = [
-        ("not TOML", String::from("version = = 1")),
+        ("not TOML", String::from("version = = 1"), None),
         (
             "a missing key",
             edited("image = \"img-ubuntu-22.04\"\n", ""),
+            None,
         ),
         (
             "a value of the wrong type",
             edited("min = 2", "min = \"two\""),
+            None,
         ),
-        ("a negative count", edited("min = 2", "min = -1")),
+        ("a negative count", edited("min = 2", "min = -1"), None),
         (
             "an unknown cloud",
             edited("cloud = \"tencentcloud-cn\"", "cloud = \"aws\""),
+            None,
+        ),
+        (
+            "an unknown key",
+            edited("port = 8080", "port = 8080\nportt = 1"),
+            Some("portt"),
         ),
     ];
-    for (case, text) in cases {
-        assert_eq!(codes(&text), [Refusal::Malformed], "{case}");
+    for (case, text, named) in cases {
+        let faults = config::parse(&text).unwrap_err();
+        let codes: Vec<_> = faults.iter().map(|fault| fault.code).collect();
+        assert_eq!(codes, [Refusal::Malformed], "{case}");
+        if let Some(key) = named {
+            assert!(
+                faults[0].message.contains(key),
+                "{case}: {}",
+                faults[0].message
+            );
+            assert!(faults[0].fix.contains("hoist help formats"), "{case}");
+        }
     }
-}
-
-#[test]
-fn an_unknown_key_is_malformed_naming_it() {
-    let text = edited("port = 8080", "port = 8080\nportt = 1");
-    let faults = config::parse(&text).unwrap_err();
-    assert_eq!(faults.len(), 1);
-    assert_eq!(faults[0].code, Refusal::Malformed);
-    assert!(faults[0].message.contains("portt"), "{}", faults[0].message);
-    assert!(faults[0].fix.contains("hoist help formats"));
 }
 
 #[test]
