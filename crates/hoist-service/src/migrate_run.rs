@@ -77,3 +77,27 @@ fn version(client: &mut Client) -> Result<i64, Fault> {
 fn said(error: postgres::Error) -> Fault {
     migrate::store(error.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use hoist_core::Refusal;
+
+    use super::*;
+
+    #[test]
+    fn no_command_to_run_is_a_usage_fault_before_the_store_is_read() {
+        // The store's variable is not set: a run that read it would answer
+        // a store fault, not this one.
+        let answer = run("HOIST_TEST_NO_SUCH_STORE", &[]);
+        let Answer::Refused { faults, .. } = &answer else {
+            panic!("{answer:?}");
+        };
+        assert_eq!(faults.len(), 1, "{faults:?}");
+        assert_eq!(faults[0].code, Refusal::Usage);
+        assert!(
+            faults[0].message.starts_with("no command to run: "),
+            "{}",
+            faults[0].message
+        );
+    }
+}
