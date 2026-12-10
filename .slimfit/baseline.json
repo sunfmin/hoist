@@ -262,6 +262,15 @@
       "seconds": 0.97,
       "suite_seconds": 18.567,
       "reason": "Its time is real processes: the real binary applies with optokens out of reach at the read and then at the write, again once it reaches 1Password, and again while the cloud hides the Postgres, each cloud call a curl process and each password an optokens process; that no Postgres is made while its password is not kept is what those runs show."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own",
+      "kind": "slow-test",
+      "hash": "dc0e6fbc6b0a7015",
+      "seconds": 0.95,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region, applies again and plans, each cloud call a curl process whose command line it asserts holds no header, body or key; curl's command line and the calls' count are what it checks, and only real processes show them."
     }
   ],
   "kept_files": [
