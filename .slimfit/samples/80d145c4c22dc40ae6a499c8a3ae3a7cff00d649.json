@@ -1,0 +1,25 @@
+{
+  "tip": "80d145c4c22dc40ae6a499c8a3ae3a7cff00d649",
+  "from": "b5f39eb36b69e50d217560afc19e48e8023ed199",
+  "pool": 4,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-service/src/tencent.rs:208:5: replace read -> Result<T, Fault> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:220:5: replace tagged -> Result<Bucket, Fault> with Ok(Default::default())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:113:9: replace Client<'_>::field -> Result<T, Fault> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:169:9: replace Client<'_>::bucket -> Result<Bucket, Fault> with Ok(Default::default())",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "tree": "80d145c4c22dc40ae6a499c8a3ae3a7cff00d649+d1fba762150c532c",
+  "picker": "codex:01a260e8-2337-7141-a9fe-2a124de14c87:default",
+  "author": "claude-code:ba266198-57a8-5359-a2eb-65b614fcae7c:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:384:19: replace > with >= in check_joined",
+        "why": "The removed migration fixture used short names, so rejecting a joined name exactly at the length limit could survive.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/config.rs:547:15: replace > with >= in is_cidr",
+        "why": "The shown ingress fixture uses /8, which would miss rejection of a valid /32 host prefix.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:50:52: replace || with && in Reference::parse",
+        "why": "Valid references exercise neither side of the rejection guard, so a reference that violates just one condition could slip through.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/hoist-core/tests/config.rs:82: an_unknown_key_is_malformed_naming_it",
+      "crates/hoist-core/tests/migrate.rs:26: migrate_reads_its_store_and_args"
+    ]
+  },
+  "added_lines": 20
+}
