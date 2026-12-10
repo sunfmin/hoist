@@ -305,6 +305,14 @@
       "commits_90d": 12,
       "commits_total": 12,
       "reason": "The one adapter of Tencent Cloud (ADR 0002): a small crate-private interface (Client::call, field, list, until, create_bucket; see, invoke, poll, credentials) hides TC3 signing, curl's config, COS's sigv4, the answers' reading and the waits. Its churn is each command adding the calls it reads; the answers' reading is pure and unit-tested (read, tagged), and nothing passes through or leaks."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist/src/lib.rs",
+      "prod_lines": 305,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "The binary's clap tree, whose doc comments are hoist's manual (agent-cli: help is the only manual), and the one mapping of a parsed command to a Request; its lines are mostly help text and its churn each command added. No logic to deepen: every decision is in hoist-core, every effect in hoist-service."
     }
   ],
   "kept_spans": [
