@@ -196,6 +196,24 @@
       "test": "hoist-core::migrate::each_api_is_called_at_its_service_s_version",
       "hash": "26e82134ebc235f2",
       "reason": "it holds each API to its service's version; the curl stand-in does not check X-TC-Version, so no binary test asserts it"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
+      "hash": "a99d971632f52986",
+      "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::stale_instances_are_those_of_another_release_not_leaving_already",
+      "hash": "3a61c650082408f3",
+      "reason": "it holds which instances are stale (an unknown release is, one already REMOVING is not), which are added, and ready (IN_SERVICE and healthy, of the release); the binary test asserts a fleet after a rollback and maps none of these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::the_release_before_is_what_ran_unless_it_is_released_again",
+      "hash": "50d0c1f1cc387325",
+      "reason": "it holds the release tags read back and over(): a new release moves the current to previous, the same release again keeps the previous, none before leaves it empty; the binary test asserts a whole release and rollback through processes, never a release run again's previous"
     }
   ],
   "kept_files": [
