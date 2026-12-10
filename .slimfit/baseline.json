@@ -226,6 +226,15 @@
       "test": "hoist-core::init::the_file_it_writes_is_left_as_it_is_and_remove_with_no_file_changes_nothing",
       "hash": "54261bb92cc12cd7",
       "reason": "it holds decide() to Step::Nothing and the exact answer (path ./hoist.toml, unchanged, no undo) for init of its own file, and for --remove with no file; the binary test asserts the second init's changed and undo only, through processes, and never a remove with no file"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_runs_the_migration_first",
+      "kind": "slow-test",
+      "hash": "779113921c378f9f",
+      "seconds": 1.0470000000000002,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region with [migrate], then releases, which launches, waits on and terminates a one-off instance before the rollout, each cloud call a curl process (64 after apply); the order of those writes is what it asserts, and only the binary's run makes it."
     }
   ],
   "kept_files": [
