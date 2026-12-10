@@ -297,6 +297,14 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "Deep already: parse turns hoist.toml into a Config that keeps every rule, each fault named at once, and template writes the file; its churn is new fields of the format. Here it took the Postgres spec's reading too, so plan no longer re-parses it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/tencent.rs",
+      "prod_lines": 360,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "The one adapter of Tencent Cloud (ADR 0002): a small crate-private interface (Client::call, field, list, until, create_bucket; see, invoke, poll, credentials) hides TC3 signing, curl's config, COS's sigv4, the answers' reading and the waits. Its churn is each command adding the calls it reads; the answers' reading is pure and unit-tested (read, tagged), and nothing passes through or leaks."
     }
   ],
   "kept_spans": [
