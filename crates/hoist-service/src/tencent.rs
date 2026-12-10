@@ -176,14 +176,7 @@ impl Client<'_> {
                 )));
             }
         }
-        let tagging = self.cos(bucket, &[], &[], "?tagging")?;
-        match tagging.status {
-            200 => Ok(Bucket::Found(cloud::bucket_tags(&tagging.body))),
-            404 => Ok(Bucket::Found(Vec::new())),
-            status => Err(tool(format!(
-                "GET ?tagging of the bucket {bucket} answered HTTP {status}"
-            ))),
-        }
+        tagged(bucket, &self.cos(bucket, &[], &[], "?tagging")?)
     }
 
     /// Creates the bucket `bucket`, tagged `tag`.
@@ -219,6 +212,18 @@ fn read<T: DeserializeOwned>(api: Api, response: &Value, field: &str) -> Result<
             api.action()
         ))
     })
+}
+
+/// The bucket `bucket`, there, as COS answered `GET ?tagging` of it: a
+/// bucket with no tags answers 404.
+fn tagged(bucket: &str, tagging: &curl::Answered) -> Result<Bucket, Fault> {
+    match tagging.status {
+        200 => Ok(Bucket::Found(cloud::bucket_tags(&tagging.body))),
+        404 => Ok(Bucket::Found(Vec::new())),
+        status => Err(tool(format!(
+            "GET ?tagging of the bucket {bucket} answered HTTP {status}"
+        ))),
+    }
 }
 
 /// The seconds since the Unix epoch.
@@ -461,5 +466,23 @@ mod tests {
         );
         let read: Option<u64> = read(Api::GetUserAppId, &response, "Missing").unwrap();
         assert_eq!(read, None, "a field not answered is null");
+    }
+
+    #[test]
+    fn a_bucket_without_tags_is_found_and_another_status_is_a_tool_fault() {
+        let answered = |status| curl::Answered {
+            body: String::from("<Error><Code>NoSuchTagSet</Code></Error>"),
+            status,
+        };
+        assert_eq!(
+            tagged("shop-1250000000", &answered(404)),
+            Ok(Bucket::Found(Vec::new()))
+        );
+        let fault = tagged("shop-1250000000", &answered(500)).unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert_eq!(
+            fault.message,
+            "GET ?tagging of the bucket shop-1250000000 answered HTTP 500"
+        );
     }
 }
