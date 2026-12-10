@@ -220,6 +220,12 @@
       "test": "hoist-service::secrets::tests::check_answers_each_variable_and_never_a_value",
       "hash": "d985953dff983ed1",
       "reason": "it asserts check's answer, each variable named and no value shown; the migrate config test it was set beside asserts nothing of secrets check and is deleted, and the refusal test asserts only the failing path"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::the_file_it_writes_is_left_as_it_is_and_remove_with_no_file_changes_nothing",
+      "hash": "54261bb92cc12cd7",
+      "reason": "it holds decide() to Step::Nothing and the exact answer (path ./hoist.toml, unchanged, no undo) for init of its own file, and for --remove with no file; the binary test asserts the second init's changed and undo only, through processes, and never a remove with no file"
     }
   ],
   "kept_files": [
