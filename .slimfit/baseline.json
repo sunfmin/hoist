@@ -214,6 +214,18 @@
       "test": "hoist-core::release::the_release_before_is_what_ran_unless_it_is_released_again",
       "hash": "50d0c1f1cc387325",
       "reason": "it holds the release tags read back and over(): a new release moves the current to previous, the same release again keeps the previous, none before leaves it empty; the binary test asserts a whole release and rollback through processes, never a release run again's previous"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-service::secrets::tests::a_missing_reference_fails_check_naming_it_and_no_value",
+      "hash": "c20fc7576bc69f6e",
+      "reason": "it asserts the refusal of check (a secret fault naming the variable and its reference, exit 13, no value); the other test asserts a check that passes: no assertion maps, and one test over both would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-service::secrets::tests::check_answers_each_variable_and_never_a_value",
+      "hash": "d985953dff983ed1",
+      "reason": "it asserts check's answer, each variable named and no value shown; the migrate config test it was set beside asserts nothing of secrets check and is deleted, and the refusal test asserts only the failing path"
     }
   ],
   "kept_files": [
