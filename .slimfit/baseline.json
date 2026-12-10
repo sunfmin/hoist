@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5202,
-      "test_lines": 4775,
-      "tests": 120,
+      "prod_lines": 5206,
+      "test_lines": 4839,
+      "tests": 122,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3312,
+      "covered_lines": 3335,
       "uncovered_lines": 11
     }
   },
@@ -52,12 +52,6 @@
       "test": "hoist-core::config::a_health_check_that_is_not_a_path_is_invalid",
       "hash": "fccebf8af4b3e421",
       "reason": "It asserts the one rule of a health check at the pure seam, in milliseconds; the binary test asserts only a count of two invalid faults through a process, never which rule."
-    },
-    {
-      "suite": "rust",
-      "test": "hoist-core::config::an_unknown_key_is_malformed_naming_it",
-      "hash": "24615203ffd9d57c",
-      "reason": "It asserts the message names the unknown key and the fix names hoist help formats, the check of the promise unknown-field-refused; the table of malformed texts asserts only the code."
     },
     {
       "suite": "rust",
@@ -178,6 +172,105 @@
       "test": "hoist::cloud::release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back",
       "hash": "6472a505c601824d",
       "reason": "It asserts a release that passes: its batches, its writes in order, the launch configuration's tags and script, the stop's command and its timeout, the status after, a release run again and rollback; the other test asserts a release that stops on a service that does not stop, none of which these map to, and folding them would put a failure path into the happy path's write list."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::a_version_is_a_tag_without_a_shell_s_characters",
+      "hash": "1aaaac03ba2d71a5",
+      "reason": "it holds is_version to a tag with -rc and +build and to five refusals (empty, ';', space, $( ), '/'); the binary test checks only that 'v1;rm' is a usage fault, through a process"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::the_cloud_s_time_is_china_s",
+      "hash": "18b219198d0571c3",
+      "reason": "it holds cloud_time to exact instants (the epoch, a date, a leap day) in China's time; the binary test runs it at the clock's own time and cannot assert what it prints"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::migrate::each_api_is_called_at_its_service_s_version",
+      "hash": "26e82134ebc235f2",
+      "reason": "it holds each API to its service's version; the curl stand-in does not check X-TC-Version, so no binary test asserts it"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
+      "hash": "a99d971632f52986",
+      "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::stale_instances_are_those_of_another_release_not_leaving_already",
+      "hash": "3a61c650082408f3",
+      "reason": "it holds which instances are stale (an unknown release is, one already REMOVING is not), which are added, and ready (IN_SERVICE and healthy, of the release); the binary test asserts a fleet after a rollback and maps none of these cases"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::the_release_before_is_what_ran_unless_it_is_released_again",
+      "hash": "50d0c1f1cc387325",
+      "reason": "it holds the release tags read back and over(): a new release moves the current to previous, the same release again keeps the previous, none before leaves it empty; the binary test asserts a whole release and rollback through processes, never a release run again's previous"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-service::secrets::tests::a_missing_reference_fails_check_naming_it_and_no_value",
+      "hash": "c20fc7576bc69f6e",
+      "reason": "it asserts the refusal of check (a secret fault naming the variable and its reference, exit 13, no value); the other test asserts a check that passes: no assertion maps, and one test over both would hide which behaviour failed"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-service::secrets::tests::check_answers_each_variable_and_never_a_value",
+      "hash": "d985953dff983ed1",
+      "reason": "it asserts check's answer, each variable named and no value shown; the migrate config test it was set beside asserts nothing of secrets check and is deleted, and the refusal test asserts only the failing path"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::the_file_it_writes_is_left_as_it_is_and_remove_with_no_file_changes_nothing",
+      "hash": "54261bb92cc12cd7",
+      "reason": "it holds decide() to Step::Nothing and the exact answer (path ./hoist.toml, unchanged, no undo) for init of its own file, and for --remove with no file; the binary test asserts the second init's changed and undo only, through processes, and never a remove with no file"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_runs_the_migration_first",
+      "kind": "slow-test",
+      "hash": "779113921c378f9f",
+      "seconds": 1.0470000000000002,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region with [migrate], then releases, which launches, waits on and terminates a one-off instance before the rollout, each cloud call a curl process (64 after apply); the order of those writes is what it asserts, and only the binary's run makes it."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::apply_puts_the_startup_script_in_the_launch_configuration_and_never_shows_the_token",
+      "kind": "slow-test",
+      "hash": "8bf59c83afa43533",
+      "seconds": 1.011,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies, plans twice and applies a rotated token, each cloud call a curl process; that no token reaches stdout or the cloud's body but the startup script is what the binary's own runs show."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::drift_of_hoist_s_own_resources_is_updated_and_nothing_else_written",
+      "kind": "slow-test",
+      "hash": "b3387963becda0e1",
+      "seconds": 1.001,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region, plans it after the stand-in's resources drift and applies again, each cloud call a curl process; the writes the second apply makes, and none else, are what it asserts."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::no_postgres_is_made_while_its_password_cannot_be_kept",
+      "kind": "slow-test",
+      "hash": "385056f27cac46b3",
+      "seconds": 0.97,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies with optokens out of reach at the read and then at the write, again once it reaches 1Password, and again while the cloud hides the Postgres, each cloud call a curl process and each password an optokens process; that no Postgres is made while its password is not kept is what those runs show."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own",
+      "kind": "slow-test",
+      "hash": "dc0e6fbc6b0a7015",
+      "seconds": 0.95,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region, applies again and plans, each cloud call a curl process whose command line it asserts holds no header, body or key; curl's command line and the calls' count are what it checks, and only real processes show them."
     }
   ],
   "kept_files": [
@@ -204,6 +297,30 @@
       "commits_90d": 10,
       "commits_total": 10,
       "reason": "Deep already: parse turns hoist.toml into a Config that keeps every rule, each fault named at once, and template writes the file; its churn is new fields of the format. Here it took the Postgres spec's reading too, so plan no longer re-parses it."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/tencent.rs",
+      "prod_lines": 360,
+      "commits_90d": 12,
+      "commits_total": 12,
+      "reason": "The one adapter of Tencent Cloud (ADR 0002): a small crate-private interface (Client::call, field, list, until, create_bucket; see, invoke, poll, credentials) hides TC3 signing, curl's config, COS's sigv4, the answers' reading and the waits. Its churn is each command adding the calls it reads; the answers' reading is pure and unit-tested (read, tagged), and nothing passes through or leaks."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist/src/lib.rs",
+      "prod_lines": 305,
+      "commits_90d": 11,
+      "commits_total": 11,
+      "reason": "The binary's clap tree, whose doc comments are hoist's manual (agent-cli: help is the only manual), and the one mapping of a parsed command to a Request; its lines are mostly help text and its churn each command added. No logic to deepen: every decision is in hoist-core, every effect in hoist-service."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/lib.rs",
+      "prod_lines": 240,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "The vocabulary every crate shares: Request, Answer, Fault, Refusal and the exit code a refusal derives, plus the help topics. Its lines are data types whose fields are the JSON contract; its churn is each command adding its request and answer. The decisions live in its submodules (cloud, config, migrate, release, secrets, init)."
     }
   ],
   "kept_spans": [
@@ -242,6 +359,15 @@
       "function": "region (closure)",
       "hash": "24a1355f3a59e9de",
       "reason": "A rollback that stops on its own check too: reached only after a release fails and its rollback's batch fails the load balancer's check, each step a curl process through the binary (the stand-in in tests); no fast test reaches it, and a binary test of it is another second of process spawns."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/apply.rs",
+      "start": 151,
+      "end": 154,
+      "function": "random (closure)",
+      "hash": "cf85302bf097f0b3",
+      "reason": "the read of /dev/urandom fails only on a host where it cannot be opened or read; no fast test can make the real device fail, and the fault it answers is a plain message"
     }
   ],
   "kept_levels": [
@@ -260,8 +386,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 126,
-      "test_seconds": 17.347
+      "uncovered_lines": 107,
+      "test_seconds": 23.827
     }
   }
 }

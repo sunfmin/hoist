@@ -449,6 +449,26 @@ mod tests {
         OnePassword::signed_in(client, vault)
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_cannot_start_is_a_usage_fault_naming_it() {
+        // A program that is not there: exec fails and hoist answers, in
+        // place of the program it would have become.
+        let program = "/nonexistent/hoist-test/shop";
+        let answer = run(None, &[], &[String::from(program)]);
+        let Answer::Refused { faults, .. } = &answer else {
+            panic!("{answer:?}");
+        };
+        assert_eq!(faults[0].code, Refusal::Usage);
+        assert!(
+            faults[0]
+                .message
+                .starts_with(&format!("{program} does not run: ")),
+            "{}",
+            faults[0].message
+        );
+    }
+
     #[test]
     fn a_sign_in_that_fails_is_a_credentials_fault_naming_the_vault() {
         let Err(fault) = sign_in(&StandinCore::default(), "other") else {

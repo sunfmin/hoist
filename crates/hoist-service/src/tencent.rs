@@ -110,14 +110,7 @@ impl Client<'_> {
         body: &Body,
         field: &str,
     ) -> Result<T, Fault> {
-        let response = self.call(api, body)?;
-        let value = response.get(field).cloned().unwrap_or(Value::Null);
-        serde_json::from_value(value).map_err(|error| {
-            tool(format!(
-                "{} answered what hoist cannot read: {error}",
-                api.action()
-            ))
-        })
+        read(api, &self.call(api, body)?, field)
     }
 
     /// `field`, a list of `T`: empty when the cloud answers null.
@@ -183,14 +176,7 @@ impl Client<'_> {
                 )));
             }
         }
-        let tagging = self.cos(bucket, &[], &[], "?tagging")?;
-        match tagging.status {
-            200 => Ok(Bucket::Found(cloud::bucket_tags(&tagging.body))),
-            404 => Ok(Bucket::Found(Vec::new())),
-            status => Err(tool(format!(
-                "GET ?tagging of the bucket {bucket} answered HTTP {status}"
-            ))),
-        }
+        tagged(bucket, &self.cos(bucket, &[], &[], "?tagging")?)
     }
 
     /// Creates the bucket `bucket`, tagged `tag`.
@@ -213,6 +199,30 @@ impl Client<'_> {
             code,
             if message.is_empty() { &said } else { message },
         ))
+    }
+}
+
+/// The `field` of `response`, `api`'s answer; one it does not answer is
+/// null.
+fn read<T: DeserializeOwned>(api: Api, response: &Value, field: &str) -> Result<T, Fault> {
+    let value = response.get(field).cloned().unwrap_or(Value::Null);
+    serde_json::from_value(value).map_err(|error| {
+        tool(format!(
+            "{} answered what hoist cannot read: {error}",
+            api.action()
+        ))
+    })
+}
+
+/// The bucket `bucket`, there, as COS answered `GET ?tagging` of it: a
+/// bucket with no tags answers 404.
+fn tagged(bucket: &str, tagging: &curl::Answered) -> Result<Bucket, Fault> {
+    match tagging.status {
+        200 => Ok(Bucket::Found(cloud::bucket_tags(&tagging.body))),
+        404 => Ok(Bucket::Found(Vec::new())),
+        status => Err(tool(format!(
+            "GET ?tagging of the bucket {bucket} answered HTTP {status}"
+        ))),
     }
 }
 
@@ -439,6 +449,40 @@ mod tests {
                 "shop-intl"
             ),
             Body::filter("auto-scaling-group-name", "shop-intl", Body::Number(100))
+        );
+    }
+
+    #[test]
+    fn a_field_answered_as_another_type_is_a_tool_fault_naming_the_action() {
+        let response = serde_json::json!({"AppId": "not a number"});
+        let fault = read::<u64>(Api::GetUserAppId, &response, "AppId").unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert!(
+            fault
+                .message
+                .starts_with("GetUserAppId answered what hoist cannot read: "),
+            "{}",
+            fault.message
+        );
+        let read: Option<u64> = read(Api::GetUserAppId, &response, "Missing").unwrap();
+        assert_eq!(read, None, "a field not answered is null");
+    }
+
+    #[test]
+    fn a_bucket_without_tags_is_found_and_another_status_is_a_tool_fault() {
+        let answered = |status| curl::Answered {
+            body: String::from("<Error><Code>NoSuchTagSet</Code></Error>"),
+            status,
+        };
+        assert_eq!(
+            tagged("shop-1250000000", &answered(404)),
+            Ok(Bucket::Found(Vec::new()))
+        );
+        let fault = tagged("shop-1250000000", &answered(500)).unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert_eq!(
+            fault.message,
+            "GET ?tagging of the bucket shop-1250000000 answered HTTP 500"
         );
     }
 }
