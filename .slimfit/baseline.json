@@ -244,6 +244,15 @@
       "seconds": 1.011,
       "suite_seconds": 18.567,
       "reason": "Its time is real processes: the real binary applies, plans twice and applies a rotated token, each cloud call a curl process; that no token reaches stdout or the cloud's body but the startup script is what the binary's own runs show."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::drift_of_hoist_s_own_resources_is_updated_and_nothing_else_written",
+      "kind": "slow-test",
+      "hash": "b3387963becda0e1",
+      "seconds": 1.001,
+      "suite_seconds": 18.567,
+      "reason": "Its time is real processes: the real binary applies a region, plans it after the stand-in's resources drift and applies again, each cloud call a curl process; the writes the second apply makes, and none else, are what it asserts."
     }
   ],
   "kept_files": [
