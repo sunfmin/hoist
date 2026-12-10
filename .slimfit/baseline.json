@@ -313,6 +313,14 @@
       "commits_90d": 11,
       "commits_total": 11,
       "reason": "The binary's clap tree, whose doc comments are hoist's manual (agent-cli: help is the only manual), and the one mapping of a parsed command to a Request; its lines are mostly help text and its churn each command added. No logic to deepen: every decision is in hoist-core, every effect in hoist-service."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/lib.rs",
+      "prod_lines": 240,
+      "commits_90d": 8,
+      "commits_total": 8,
+      "reason": "The vocabulary every crate shares: Request, Answer, Fault, Refusal and the exit code a refusal derives, plus the help topics. Its lines are data types whose fields are the JSON contract; its churn is each command adding its request and answer. The decisions live in its submodules (cloud, config, migrate, release, secrets, init)."
     }
   ],
   "kept_spans": [
