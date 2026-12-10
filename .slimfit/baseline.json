@@ -242,6 +242,15 @@
       "function": "region (closure)",
       "hash": "24a1355f3a59e9de",
       "reason": "A rollback that stops on its own check too: reached only after a release fails and its rollback's batch fails the load balancer's check, each step a curl process through the binary (the stand-in in tests); no fast test reaches it, and a binary test of it is another second of process spawns."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/apply.rs",
+      "start": 151,
+      "end": 154,
+      "function": "random (closure)",
+      "hash": "cf85302bf097f0b3",
+      "reason": "the read of /dev/urandom fails only on a host where it cannot be opened or read; no fast test can make the real device fail, and the fault it answers is a plain message"
     }
   ],
   "kept_levels": [
