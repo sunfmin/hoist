@@ -2,8 +2,8 @@
 
 use hoist_core::{
     cloud::{
-        self, Action, AutoScalingGroup, Bucket, Class, Kind, LaunchConfiguration, Listener,
-        LoadBalancer, Next, Planned, Seen, Subnet, Tag, Vpc,
+        self, Action, AutoScalingGroup, Bucket, Class, Database, Kind, LaunchConfiguration,
+        Listener, LoadBalancer, Next, Planned, Seen, Subnet, Tag, Vpc,
     },
     config::{self, Config},
 };
@@ -301,4 +301,36 @@ fn a_scaling_group_on_another_launch_configuration_is_moved_to_hoist_s() {
     let call = format!("{:?}", planned[0].call.as_ref().unwrap());
     assert!(call.contains("LaunchConfigurationId"), "{call}");
     assert!(call.contains("asc-ours"), "{call}");
+}
+
+#[test]
+fn hoist_s_postgres_as_the_file_wants_it_but_not_running_is_waited_for() {
+    let config = shop();
+    let postgres = &config.regions[0].postgres;
+    let database = |status: &str| Database {
+        id: String::from("postgres-1"),
+        name: String::from("shop-intl"),
+        status: String::from(status),
+        version: postgres.version.clone(),
+        cores: u64::from(postgres.cores),
+        memory: u64::from(postgres.memory),
+        storage: u64::from(postgres.storage_gb),
+        tags: Some(vec![tag("intl")]),
+    };
+    for (status, action, why) in [
+        ("running", Action::Ok, None),
+        ("initing", Action::Pending, Some("its status is initing")),
+    ] {
+        let seen = Seen {
+            databases: vec![database(status)],
+            ..Seen::default()
+        };
+        let planned = steps(&seen, Kind::Postgres);
+        assert_eq!(planned.len(), 1, "{status}");
+        let step = &planned[0].step;
+        assert_eq!(step.action, action, "{status}");
+        assert_eq!(step.why.as_deref(), why, "{status}");
+        assert!(step.changes.is_empty(), "{status}");
+        assert!(planned[0].call.is_none(), "{status}");
+    }
 }
