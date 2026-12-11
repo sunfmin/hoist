@@ -368,6 +368,15 @@
       "function": "random (closure)",
       "hash": "cf85302bf097f0b3",
       "reason": "the read of /dev/urandom fails only on a host where it cannot be opened or read; no fast test can make the real device fail, and the fault it answers is a plain message"
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/secrets.rs",
+      "start": 35,
+      "end": 37,
+      "function": "OnePassword::sign_in",
+      "hash": "802120188867d79e",
+      "reason": "OnePassword::sign_in only hands opcore's real Wasm sign-in (the network, 1Password) to signed_in; what follows the sign-in is decided in signed_in, which the stand-in Core tests assert. A fast test could not run this line without the real 1Password."
     }
   ],
   "kept_levels": [
