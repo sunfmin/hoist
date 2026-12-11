@@ -320,6 +320,14 @@
       "commits_90d": 7,
       "commits_total": 7,
       "reason": "Deep enough: a small interface (Reference and its check, the startup script from one Boot, and the install, download and secrets_run pieces migrate's one-off command reuses) over whole scripts and rules; its churn is features added (binary args, a private release's token), each landing inside one function, none leaking through the interface."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/secrets.rs",
+      "prod_lines": 256,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: check, run, user_data and Script hide opcore, the token's sources and the exec behind a Vault seam the tests plug a stand-in into; its churn is tests and the release's user data, not interface leaks."
     }
   ],
   "kept_spans": [
