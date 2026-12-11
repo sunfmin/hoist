@@ -39,11 +39,7 @@ pub(crate) fn migrate(
     let ids: Vec<String> = client
         .list(Api::RunInstances, &body, "InstanceIdSet")
         .map_err(|fault| vec![fault])?;
-    let Some(id) = ids.first() else {
-        return Err(vec![tool(String::from(
-            "RunInstances answered no instance",
-        ))]);
-    };
+    let id = made(&ids).map_err(|fault| vec![fault])?;
     let ran = on_instance(client, id, migration);
     let ids = Body::object(vec![("InstanceIds", Body::texts(&[id]))]);
     let terminated = client.call(Api::TerminateInstances, &ids);
@@ -67,6 +63,14 @@ pub(crate) fn migrate(
         faults.push(fault);
     }
     Err(faults)
+}
+
+/// The one-off instance `RunInstances` answered it made, of `ids`, or the
+/// tool fault when it answered none.
+fn made(ids: &[String]) -> Result<&str, Fault> {
+    ids.first()
+        .map(String::as_str)
+        .ok_or_else(|| tool(String::from("RunInstances answered no instance")))
 }
 
 /// Waits for instance `id` to run and its automation agent to be online,
@@ -119,5 +123,19 @@ fn unsettled(region: &str, what: &str) -> Fault {
         code: Refusal::Unsettled,
         message: format!("region {region}: {what} in time; the instance is terminated"),
         fix: String::from("run `hoist migrate` again"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_instances_answering_no_instance_is_a_tool_fault() {
+        let fault = made(&[]).unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert_eq!(fault.message, "RunInstances answered no instance");
+        let ids = [String::from("ins-1"), String::from("ins-2")];
+        assert_eq!(made(&ids), Ok("ins-1"));
     }
 }
