@@ -10,10 +10,13 @@ fast = "./gate.sh"
 fast_limit = 600
 # Records a command rewrites whole: on a merge conflict take either side and
 # run it again.
-regenerated = [".slimfit/baseline.json", ".docfit/baseline.json"]
-# `slow` holds only what the fast gate lacks, never ./gate.sh: release
-# builds, `truefit model` and its traces. Name their script here once the
-# tool has one.
+regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/models/*.json"]
+# `slow` holds only what the fast gate lacks, never ./gate.sh: the model,
+# `truefit model` and its traces (`agent-cli help gate`). slow.sh took 2s on
+# 2026-12-11; the limit, for `fast` and `slow` together when a promotion runs
+# both, is fast_limit's floor, well over both.
+slow = "./slow.sh"
+slow_limit = 600
 
 # A release, as `agent-cli help release` says: Linux and Windows built here
 # and put on the tap's release, the universal macOS build, then the tap's
