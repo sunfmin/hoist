@@ -166,17 +166,11 @@ impl Client<'_> {
 
     /// What COS holds of the bucket `bucket`.
     fn bucket(&self, bucket: &str) -> Result<Bucket, Fault> {
-        match self.cos(bucket, &["--head"], &[], "")?.status {
-            404 => return Ok(Bucket::Missing),
-            403 => return Ok(Bucket::Forbidden),
-            200 => {}
-            status => {
-                return Err(tool(format!(
-                    "HEAD of the bucket {bucket} answered HTTP {status}"
-                )));
-            }
+        let status = self.cos(bucket, &["--head"], &[], "")?.status;
+        match headed(bucket, status)? {
+            Some(known) => Ok(known),
+            None => tagged(bucket, &self.cos(bucket, &[], &[], "?tagging")?),
         }
-        tagged(bucket, &self.cos(bucket, &[], &[], "?tagging")?)
     }
 
     /// Creates the bucket `bucket`, tagged `tag`.
@@ -212,6 +206,20 @@ fn read<T: DeserializeOwned>(api: Api, response: &Value, field: &str) -> Result<
             api.action()
         ))
     })
+}
+
+/// The bucket `bucket` as COS answered `HEAD` of it with `status`: missing
+/// (404) or forbidden (403); none when it is there (200), its tags still
+/// to read.
+fn headed(bucket: &str, status: u16) -> Result<Option<Bucket>, Fault> {
+    match status {
+        404 => Ok(Some(Bucket::Missing)),
+        403 => Ok(Some(Bucket::Forbidden)),
+        200 => Ok(None),
+        status => Err(tool(format!(
+            "HEAD of the bucket {bucket} answered HTTP {status}"
+        ))),
+    }
 }
 
 /// The bucket `bucket`, there, as COS answered `GET ?tagging` of it: a
@@ -466,6 +474,20 @@ mod tests {
         );
         let read: Option<u64> = read(Api::GetUserAppId, &response, "Missing").unwrap();
         assert_eq!(read, None, "a field not answered is null");
+    }
+
+    #[test]
+    fn a_bucket_head_reads_missing_forbidden_or_there_and_another_status_is_a_tool_fault() {
+        let bucket = "shop-1250000000";
+        assert_eq!(headed(bucket, 404), Ok(Some(Bucket::Missing)));
+        assert_eq!(headed(bucket, 403), Ok(Some(Bucket::Forbidden)));
+        assert_eq!(headed(bucket, 200), Ok(None));
+        let fault = headed(bucket, 500).unwrap_err();
+        assert_eq!(fault.code, Refusal::Tool);
+        assert_eq!(
+            fault.message,
+            "HEAD of the bucket shop-1250000000 answered HTTP 500"
+        );
     }
 
     #[test]
