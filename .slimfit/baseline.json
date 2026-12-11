@@ -328,6 +328,14 @@
       "commits_90d": 5,
       "commits_total": 5,
       "reason": "Deep enough: check, run, user_data and Script hide opcore, the token's sources and the exec behind a Vault seam the tests plug a stand-in into; its churn is tests and the release's user data, not interface leaks."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/migrate.rs",
+      "prod_lines": 248,
+      "commits_90d": 5,
+      "commits_total": 5,
+      "reason": "Deep enough: one concept, a migration on a one-off instance, its faults, place, RunInstances body, user data, command and answer, each a pure function one_off and migrate_run call once; splitting it would spread one concept over several modules."
     }
   ],
   "kept_spans": [
