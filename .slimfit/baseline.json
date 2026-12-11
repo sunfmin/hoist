@@ -1,12 +1,12 @@
 {
   "suites": {
     "rust": {
-      "prod_lines": 5206,
-      "test_lines": 4839,
-      "tests": 122,
+      "prod_lines": 5211,
+      "test_lines": 4936,
+      "tests": 125,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3335,
+      "covered_lines": 3351,
       "uncovered_lines": 11
     }
   },
@@ -20,21 +20,6 @@
     }
   ],
   "kept": [
-    {
-      "suite": "rust",
-      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back",
-      "kind": "slow-test",
-      "hash": "dc8f504f59b926fa",
-      "seconds": 1.292,
-      "suite_seconds": 16.391,
-      "reason": "Its time is real processes: the real binary runs apply, a release that passes, one not ready in time, one whose 5xx ratio passes, one over its bound with its roll back, and status, each cloud call a curl it spawns. Each run is asserted or makes what the next one needs."
-    },
-    {
-      "suite": "rust",
-      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back",
-      "hash": "dc8f504f59b926fa",
-      "reason": "It asserts the rollback of a release not ready in time and of one over its 5xx bound, and a measured 5xx ratio that passes; the other test asserts a service that does not stop, none of these, and its setup (unready, layer-7 listener) would change what the other checks."
-    },
     {
       "suite": "rust",
       "test": "hoist::cloud::apply_makes_the_region_once_and_hoist_keeps_no_state_of_its_own",
@@ -341,15 +326,6 @@
     },
     {
       "suite": "rust",
-      "file": "crates/hoist-service/src/one_off.rs",
-      "start": 117,
-      "end": 123,
-      "function": "unsettled",
-      "hash": "9ad3e499f0c338ba",
-      "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
-    },
-    {
-      "suite": "rust",
       "file": "crates/hoist-service/src/tencent.rs",
       "start": 83,
       "end": 88,
@@ -383,6 +359,15 @@
       "function": "OnePassword::sign_in",
       "hash": "802120188867d79e",
       "reason": "OnePassword::sign_in only hands opcore's real Wasm sign-in (the network, 1Password) to signed_in; what follows the sign-in is decided in signed_in, which the stand-in Core tests assert. A fast test could not run this line without the real 1Password."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/one_off.rs",
+      "start": 121,
+      "end": 127,
+      "function": "unsettled",
+      "hash": "9ad3e499f0c338ba",
+      "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
     }
   ],
   "kept_levels": [
@@ -401,8 +386,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 107,
-      "test_seconds": 14.956
+      "uncovered_lines": 98,
+      "test_seconds": 67.001
     }
   }
 }
