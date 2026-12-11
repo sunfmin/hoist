@@ -2,7 +2,7 @@
   "suites": {
     "rust": {
       "prod_lines": 5211,
-      "test_lines": 4936,
+      "test_lines": 4943,
       "tests": 125,
       "failures": 0,
       "test_seconds": 0.025,
@@ -178,12 +178,6 @@
     },
     {
       "suite": "rust",
-      "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
-      "hash": "a99d971632f52986",
-      "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
-    },
-    {
-      "suite": "rust",
       "test": "hoist-core::release::stale_instances_are_those_of_another_release_not_leaving_already",
       "hash": "3a61c650082408f3",
       "reason": "it holds which instances are stale (an unknown release is, one already REMOVING is not), which are added, and ready (IN_SERVICE and healthy, of the release); the binary test asserts a fleet after a rollback and maps none of these cases"
@@ -262,6 +256,12 @@
       "test": "hoist-core::config::text_that_is_not_toml_or_not_the_format_s_is_one_malformed_fault",
       "hash": "c7a2b61b27d2241c",
       "reason": "Its assertions (not TOML, a missing key, a wrong type, a negative count, an unknown cloud, each one malformed fault; an unknown key named, with the formats help as its fix) have none in binary_args_are_a_list_of_strings_the_unit_can_carry, which checks only [binary] args; folding them would put the file's malformed-text rule and the args rule under one name, to save 0.004s."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
+      "hash": "8b0f7442c4a6c9b4",
+      "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, measured at exactly 100, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
     }
   ],
   "kept_files": [
@@ -411,7 +411,7 @@
   "measured": {
     "rust": {
       "uncovered_lines": 98,
-      "test_seconds": 67.001
+      "test_seconds": 49.552
     }
   }
 }

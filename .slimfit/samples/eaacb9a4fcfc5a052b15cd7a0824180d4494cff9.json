@@ -1,0 +1,33 @@
+{
+  "tip": "eaacb9a4fcfc5a052b15cd7a0824180d4494cff9",
+  "from": "2fcb50d870899f18a065e334276353a7acfc627d",
+  "pool": 6,
+  "drawn": {
+    "rust": [
+      {
+        "name": "crates/hoist-service/src/tencent.rs:215:5: replace headed -> Result<Option<Bucket>, Fault> with Ok(Some(Default::default()))",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/one_off.rs:71:5: replace made -> Result<&str, Fault> with Ok(\"xyzzy\")",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/one_off.rs:71:5: replace made -> Result<&str, Fault> with Ok(\"\")",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/one_off.rs:28:5: replace migrate -> Result<RegionMigrated, Vec<Fault>> with Ok(Default::default())",
+        "outcome": "unviable"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:169:9: replace Client<'_>::bucket -> Result<Bucket, Fault> with Ok(Default::default())",
+        "outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/tencent.rs:215:5: replace headed -> Result<Option<Bucket>, Fault> with Ok(None)",
+        "outcome": "killed"
+      }
+    ]
+  }
+}

@@ -80,6 +80,14 @@ fn a_5xx_ratio_is_judged_only_when_measured_over_enough_requests() {
         release::errors(Some((50, 99))),
         Errors::Quiet { requests: 99 }
     );
+    // Exactly MIN_REQUESTS is enough to judge.
+    assert_eq!(
+        release::errors(Some((0, release::MIN_REQUESTS))),
+        Errors::Measured {
+            errors: 0,
+            requests: release::MIN_REQUESTS
+        }
+    );
     let measured = release::errors(Some((10, 1000)));
     assert_eq!(
         measured,

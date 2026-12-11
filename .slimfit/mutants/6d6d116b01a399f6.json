@@ -1,0 +1,40 @@
+{
+  "tree": "eaacb9a4fcfc5a052b15cd7a0824180d4494cff9+080d2fe2dee68ff3",
+  "picker": "codex:01a265e6-7b31-78f3-9ab0-47fd02fa0916:default",
+  "author": "claude-code:12b4f392-a9b1-5de7-9c6b-ff7f5a00a2a9:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/config.rs:177:9: replace Scaling::min -> u32 with 1",
+        "why": "The new scaling test uses the same accessor to build the observed group and compute the desired plan, so a constant minimum can agree on both sides.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-core/src/release.rs:159:41: replace < with <= in errors",
+        "why": "The merged release test checks measured 5xx outcomes, which may leave exactly MIN_REQUESTS untested.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "crates/hoist-core/src/release.rs:168:40: replace > with >= in too_many",
+        "why": "A passing ratio below the bound and a rollback above it can both pass while a ratio exactly at the bound incorrectly triggers rollback.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      },
+      {
+        "name": "crates/hoist-service/src/rollout.rs:254:65: replace + with * in drain",
+        "why": "The rollout scenarios check whether instances stop or remain in the group, which can pass if the cloud stand-in ignores the timeout sent with the stop command.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "removed_tests": {
+    "rust": [
+      "crates/hoist/tests/cloud.rs:1205: a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back",
+      "crates/hoist/tests/cloud.rs:1305: with_no_release_before_there_is_nothing_to_roll_back_to"
+    ]
+  },
+  "added_lines": 20
+}
