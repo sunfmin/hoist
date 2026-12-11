@@ -312,6 +312,14 @@
       "commits_90d": 8,
       "commits_total": 8,
       "reason": "The vocabulary every crate shares: Request, Answer, Fault, Refusal and the exit code a refusal derives, plus the help topics. Its lines are data types whose fields are the JSON contract; its churn is each command adding its request and answer. The decisions live in its submodules (cloud, config, migrate, release, secrets, init)."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-core/src/secrets.rs",
+      "prod_lines": 249,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "Deep enough: a small interface (Reference and its check, the startup script from one Boot, and the install, download and secrets_run pieces migrate's one-off command reuses) over whole scripts and rules; its churn is features added (binary args, a private release's token), each landing inside one function, none leaking through the interface."
     }
   ],
   "kept_spans": [
