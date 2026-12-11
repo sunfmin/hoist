@@ -1202,8 +1202,34 @@ fn release_runs_the_migration_first() {
 }
 
 #[test]
-fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back() {
+fn a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before() {
     let account = applied("release-fails");
+    // With no release before, there is nothing to roll back to.
+    let (answer, code) = account.run(&["rollback", "--region", "intl"], &[]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("no_release"), 19),
+        "{answer}"
+    );
+    // The first release that fails has nothing to go back to.
+    account.state(|state| state["unready"] = json!(["v1"]));
+    let (answer, code) = account.release("v1", &["--ready-timeout", "0"]);
+    assert_eq!(
+        (answer["faults"][0]["code"].as_str(), code),
+        (Some("stuck"), 18),
+        "{answer}"
+    );
+    assert!(
+        answer["error"]
+            .as_str()
+            .unwrap()
+            .contains("no release before it"),
+        "{answer}"
+    );
+    // The instance that never served is removed; the old ones run on.
+    assert_eq!(fleet(&account.status()), ["none IN_SERVICE false"; 2]);
+
+    account.state(|state| state["unready"] = json!([]));
     let (answer, code) = account.release("v1", &["--batch", "2"]);
     assert_eq!(code, 0, "{answer}");
     account.state(|state| state["unready"] = json!(["v2"]));
@@ -1299,34 +1325,6 @@ fn an_instance_whose_service_does_not_stop_stays_in_the_group_until_the_release_
     for instance in fleet(&status) {
         assert_eq!(instance, "v1 IN_SERVICE true");
     }
-}
-
-#[test]
-fn with_no_release_before_there_is_nothing_to_roll_back_to() {
-    let account = applied("rollback-none");
-    let (answer, code) = account.run(&["rollback", "--region", "intl"], &[]);
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("no_release"), 19),
-        "{answer}"
-    );
-    // The first release that fails has nothing to go back to.
-    account.state(|state| state["unready"] = json!(["v1"]));
-    let (answer, code) = account.release("v1", &["--ready-timeout", "0"]);
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("stuck"), 18),
-        "{answer}"
-    );
-    assert!(
-        answer["error"]
-            .as_str()
-            .unwrap()
-            .contains("no release before it"),
-        "{answer}"
-    );
-    // The instance that never served is removed; the old ones run on.
-    assert_eq!(fleet(&account.status()), ["none IN_SERVICE false"; 2]);
 }
 
 #[test]
