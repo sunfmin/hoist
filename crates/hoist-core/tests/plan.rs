@@ -257,3 +257,48 @@ fn a_postgres_class_of_the_cores_or_the_memory_alone_is_not_sold() {
         assert!(why.contains("sells no Postgres"), "{why}");
     }
 }
+
+#[test]
+fn a_scaling_group_on_another_launch_configuration_is_moved_to_hoist_s() {
+    let config = shop();
+    let scaling = config.regions[0].scaling;
+    let seen = Seen {
+        configurations: vec![LaunchConfiguration {
+            launch_configuration_id: String::from("asc-ours"),
+            launch_configuration_name: String::from("shop-intl"),
+            image_id: String::new(),
+            instance_type: String::new(),
+            instance_types: None,
+            security_group_ids: None,
+            user_data: None,
+            tags: Some(vec![tag("intl")]),
+            instance_tags: None,
+        }],
+        scaling_groups: vec![AutoScalingGroup {
+            auto_scaling_group_id: String::from("asg-1"),
+            auto_scaling_group_name: String::from("shop-intl"),
+            launch_configuration_id: String::from("asc-old"),
+            min_size: u64::from(scaling.min()),
+            max_size: u64::from(scaling.max()),
+            desired_capacity: u64::from(scaling.desired()),
+            vpc_id: String::new(),
+            subnet_id_set: None,
+            forward_load_balancer_set: None,
+            tags: Some(vec![tag("intl")]),
+        }],
+        ..Seen::default()
+    };
+    let planned = steps(&seen, Kind::ScalingGroup);
+    assert_eq!(planned.len(), 1);
+    let step = &planned[0].step;
+    assert_eq!(step.action, Action::Update);
+    let changed: Vec<_> = step
+        .changes
+        .iter()
+        .map(|c| (c.field.as_str(), c.now.as_str(), c.want.as_str()))
+        .collect();
+    assert_eq!(changed, [("launch_configuration", "asc-old", "asc-ours")]);
+    let call = format!("{:?}", planned[0].call.as_ref().unwrap());
+    assert!(call.contains("LaunchConfigurationId"), "{call}");
+    assert!(call.contains("asc-ours"), "{call}");
+}
