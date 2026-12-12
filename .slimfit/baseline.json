@@ -292,6 +292,15 @@
       "seconds": 3.432,
       "suite_seconds": 57.459,
       "reason": "Its time is the real binary and an apply against the curl stand-in, a process per cloud call: the batch bound is read from the scaling group the apply made, so the apply is what it checks against."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::what_the_file_no_longer_wants_is_reported_and_never_deleted",
+      "kind": "slow-test",
+      "hash": "c0e9ab877886ccc0",
+      "seconds": 3.354,
+      "suite_seconds": 57.459,
+      "reason": "Its time is two applies of the real binary against the curl stand-in, a process per cloud call: the second apply's report of what the edited file no longer wants, and that it writes no delete, is what it checks; the first apply makes the region it reads."
     }
   ],
   "kept_files": [
