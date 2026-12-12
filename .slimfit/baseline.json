@@ -452,8 +452,8 @@
     {
       "suite": "rust",
       "metric": "test_seconds",
-      "level": 19.571,
-      "reason": "The rise from 2.8s bought the binary's tests of plan, apply, release, rollback, status and migrate against the curl and optokens stand-ins, each cloud call a process; redundant ones were merged or deleted (hoist#80, and here one release test and three setups: 19.57s to 16.99s measured), and the slowest are kept as slow because their time is those processes."
+      "level": 49.552,
+      "reason": "The rise is host load, not tests: the landings 0fa192d..02eb430 added only millisecond tests (plan.rs, release.rs) and folded two cloud tests into one (fewer binary runs), yet the suite measured 14.96s, then 67.00s, then 49.55s; the slow tests it names are kept for their real-process time."
     }
   ],
   "measured": {
