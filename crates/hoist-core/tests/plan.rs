@@ -1,6 +1,8 @@
-//! `cloud::plan` at its seam: what it decides of what a region holds.
+//! `cloud` at its seam: what `plan` decides of what a region holds, and the
+//! fault of a call the cloud refused.
 
 use hoist_core::{
+    Refusal,
     cloud::{
         self, Action, AutoScalingGroup, Bucket, Class, Database, Kind, LaunchConfiguration,
         Listener, LoadBalancer, Next, Planned, Seen, Subnet, Tag, Vpc,
@@ -376,4 +378,21 @@ fn a_postgres_of_a_region_without_zones_is_to_be_made_and_no_call_is_planned() {
     // No zone to find a class in: never a class the cloud does not sell.
     assert_eq!(planned[0].step.action, Action::Create);
     assert!(planned[0].call.is_none());
+}
+
+#[test]
+fn a_call_refused_for_its_signature_names_the_credentials_to_set() {
+    let fault = cloud::refused(
+        "intl",
+        "DescribeVpcs",
+        "AuthFailure.SecretIdNotFound",
+        " no such key ",
+    );
+    assert_eq!(fault.code, Refusal::Cloud);
+    assert_eq!(
+        fault.message,
+        "region intl: DescribeVpcs: AuthFailure.SecretIdNotFound: no such key"
+    );
+    assert!(fault.fix.contains(cloud::SECRET_ID), "{}", fault.fix);
+    assert!(fault.fix.contains(cloud::SECRET_KEY), "{}", fault.fix);
 }
