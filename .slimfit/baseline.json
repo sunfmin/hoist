@@ -262,6 +262,12 @@
       "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
       "hash": "8b0f7442c4a6c9b4",
       "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, measured at exactly 100, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before",
+      "hash": "3681ade8ec374b5f",
+      "reason": "Its assertions (no release to roll back to, stuck, rolled back on readiness and on 5xx, the 5xx measured) map to none of the other's (a service that does not stop is a tool fault and stays in the group); folding the stop failure in would leave an instance in the group that every later release in it sees, and hide which behaviour failed."
     }
   ],
   "kept_files": [
