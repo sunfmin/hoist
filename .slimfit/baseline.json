@@ -268,6 +268,12 @@
       "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before",
       "hash": "3681ade8ec374b5f",
       "reason": "Its assertions (no release to roll back to, stuck, rolled back on readiness and on 5xx, the 5xx measured) map to none of the other's (a service that does not stop is a tool fault and stays in the group); folding the stop failure in would leave an instance in the group that every later release in it sees, and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::each_broken_rule_of_secrets_env_is_one_invalid_fault",
+      "hash": "5cba308342fc00de",
+      "reason": "Its setup must fail to parse and the other's must parse: folding the broken rules into the other's env makes the other's assertions unreachable; none of its fault assertions maps to the other's."
     }
   ],
   "kept_files": [
