@@ -362,3 +362,18 @@ fn hoist_s_postgres_unlike_the_file_is_left_to_a_person_and_never_resized() {
     assert_eq!(changed, ["storage_gb"]);
     assert!(planned[0].call.is_none());
 }
+
+#[test]
+fn a_postgres_of_a_region_without_zones_is_to_be_made_and_no_call_is_planned() {
+    let config = shop();
+    let mut region = config.regions[0].clone();
+    region.zones.clear();
+    let planned: Vec<Planned> = cloud::plan("shop", &config.binary, &region, &Seen::default(), "")
+        .into_iter()
+        .filter(|planned| planned.step.resource == Kind::Postgres)
+        .collect();
+    assert_eq!(planned.len(), 1);
+    // No zone to find a class in: never a class the cloud does not sell.
+    assert_eq!(planned[0].step.action, Action::Create);
+    assert!(planned[0].call.is_none());
+}
