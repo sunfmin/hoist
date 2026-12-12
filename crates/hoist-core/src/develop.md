@@ -2,7 +2,7 @@ How hoist itself is checked, and which file of its repository does what: for an 
 
 ## What runs when
 
-- `./gate.sh` is the one definition of "may land", the same for a person and for factorium (`factorium.toml` names it as `[gate] fast`). In order: `cargo fmt`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (the Linux and Windows builds), `docfit check`, `truefit contract` (each stand-in against its cases), `slimfit check` (the tests, by nextest), the doctests.
+- `./gate.sh` is the one definition of "may land", the same for a person and for factorium (`factorium.toml` names it as `[gate] fast`). In order: `cargo fmt`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (the Linux and Windows builds), `docfit check`, `truefit check` (each stand-in against its cases, each promise by its test), `slimfit check` (the tests, by nextest), the doctests.
 - `truefit sim` and `truefit model` run in no gate: `factorium.toml` names no `slow` script yet. They are run by hand after a change to what they cover, and their records committed: `.truefit/sim.reached.json` and `.truefit/models/apply.json`. `truefit promise` reads those records, and a promise whose `check` names `sim` or `model apply` stands on them.
 - `truefit contract --real tencentcloud` runs the same cases against the real cloud. It needs what the stand-in's `needs` names, a Tencent Cloud key in the optokens Profile `tencentcloud`; `tests/contract/real-ready` answers whether this host has it.
 
