@@ -392,6 +392,15 @@
       "function": "unsettled",
       "hash": "9ad3e499f0c338ba",
       "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/rollout.rs",
+      "start": 209,
+      "end": 210,
+      "function": "roll (closure)",
+      "hash": "e81a46e1d89c7f5b",
+      "reason": "The wait between polls of a batch's new instances against the real cloud: the stand-in makes an instance ready at once or never, so only a release with a ready timeout of a second or more reaches it, a slow test of the binary; and what it decides, the pace of polling, has no outcome a fast test could assert. Without it the loop would hammer the cloud's API."
     }
   ],
   "kept_levels": [
