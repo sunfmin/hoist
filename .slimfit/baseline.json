@@ -283,6 +283,15 @@
       "seconds": 5.535,
       "suite_seconds": 57.459,
       "reason": "Its time is the real binary run six times against the curl stand-in, a process per cloud call: it checks the release command end to end as ADR 0005's promises need, already folded from two tests, with --ready-timeout 0 and HOIST_POLL_MS=1; no in-memory seam for the cloud client exists in hoist-service."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_before_apply_a_bad_version_or_a_batch_too_big_rolls_nothing",
+      "kind": "slow-test",
+      "hash": "1eb20de78ee7f271",
+      "seconds": 3.432,
+      "suite_seconds": 57.459,
+      "reason": "Its time is the real binary and an apply against the curl stand-in, a process per cloud call: the batch bound is read from the scaling group the apply made, so the apply is what it checks against."
     }
   ],
   "kept_files": [
