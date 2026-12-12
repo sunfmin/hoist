@@ -334,3 +334,31 @@ fn hoist_s_postgres_as_the_file_wants_it_but_not_running_is_waited_for() {
         assert!(planned[0].call.is_none(), "{status}");
     }
 }
+
+#[test]
+fn hoist_s_postgres_unlike_the_file_is_left_to_a_person_and_never_resized() {
+    let config = shop();
+    let postgres = &config.regions[0].postgres;
+    let seen = Seen {
+        databases: vec![Database {
+            id: String::from("postgres-1"),
+            name: String::from("shop-intl"),
+            status: String::from("running"),
+            version: postgres.version.clone(),
+            cores: u64::from(postgres.cores),
+            memory: u64::from(postgres.memory),
+            storage: u64::from(postgres.storage_gb) + 10,
+            tags: Some(vec![tag("intl")]),
+        }],
+        ..Seen::default()
+    };
+    let planned = steps(&seen, Kind::Postgres);
+    assert_eq!(planned.len(), 1);
+    let step = &planned[0].step;
+    assert_eq!(step.action, Action::Manual);
+    let why = step.why.as_deref().unwrap();
+    assert!(why.contains("does not resize or upgrade"), "{why}");
+    let changed: Vec<_> = step.changes.iter().map(|c| c.field.as_str()).collect();
+    assert_eq!(changed, ["storage_gb"]);
+    assert!(planned[0].call.is_none());
+}
