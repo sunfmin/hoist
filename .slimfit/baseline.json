@@ -262,6 +262,45 @@
       "test": "hoist-core::release::a_5xx_ratio_is_judged_only_when_measured_over_enough_requests",
       "hash": "8b0f7442c4a6c9b4",
       "reason": "it holds the 5xx judgment at its edges: unmeasured, quiet under 100 requests, measured at exactly 100, exactly at the bound not over it, a 0% bound; the binary test asserts one ratio well over its bound, through processes, and none of these edges"
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before",
+      "hash": "3681ade8ec374b5f",
+      "reason": "Its assertions (no release to roll back to, stuck, rolled back on readiness and on 5xx, the 5xx measured) map to none of the other's (a service that does not stop is a tool fault and stays in the group); folding the stop failure in would leave an instance in the group that every later release in it sees, and hide which behaviour failed."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::secrets::each_broken_rule_of_secrets_env_is_one_invalid_fault",
+      "hash": "5cba308342fc00de",
+      "reason": "Its setup must fail to parse and the other's must parse: folding the broken rules into the other's env makes the other's assertions unreachable; none of its fault assertions maps to the other's."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before",
+      "kind": "slow-test",
+      "hash": "3681ade8ec374b5f",
+      "seconds": 5.535,
+      "suite_seconds": 57.459,
+      "reason": "Its time is the real binary run six times against the curl stand-in, a process per cloud call: it checks the release command end to end as ADR 0005's promises need, already folded from two tests, with --ready-timeout 0 and HOIST_POLL_MS=1; no in-memory seam for the cloud client exists in hoist-service."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::release_before_apply_a_bad_version_or_a_batch_too_big_rolls_nothing",
+      "kind": "slow-test",
+      "hash": "1eb20de78ee7f271",
+      "seconds": 3.432,
+      "suite_seconds": 57.459,
+      "reason": "Its time is the real binary and an apply against the curl stand-in, a process per cloud call: the batch bound is read from the scaling group the apply made, so the apply is what it checks against."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::what_the_file_no_longer_wants_is_reported_and_never_deleted",
+      "kind": "slow-test",
+      "hash": "c0e9ab877886ccc0",
+      "seconds": 3.354,
+      "suite_seconds": 57.459,
+      "reason": "Its time is two applies of the real binary against the curl stand-in, a process per cloud call: the second apply's report of what the edited file no longer wants, and that it writes no delete, is what it checks; the first apply makes the region it reads."
     }
   ],
   "kept_files": [
@@ -392,6 +431,15 @@
       "function": "unsettled",
       "hash": "9ad3e499f0c338ba",
       "reason": "migrate's fault when its one-off instance does not run, its agent is not online, or the migration does not end within ROUNDS (120) reads: each read is a curl process (the stand-in in tests, the real API in use), so only a test spawning 120+ processes reaches it, never a fast one."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/rollout.rs",
+      "start": 209,
+      "end": 210,
+      "function": "roll (closure)",
+      "hash": "e81a46e1d89c7f5b",
+      "reason": "The wait between polls of a batch's new instances against the real cloud: the stand-in makes an instance ready at once or never, so only a release with a ready timeout of a second or more reaches it, a slow test of the binary; and what it decides, the pace of polling, has no outcome a fast test could assert. Without it the loop would hammer the cloud's API."
     }
   ],
   "kept_levels": [
@@ -404,8 +452,8 @@
     {
       "suite": "rust",
       "metric": "test_seconds",
-      "level": 19.571,
-      "reason": "The rise from 2.8s bought the binary's tests of plan, apply, release, rollback, status and migrate against the curl and optokens stand-ins, each cloud call a process; redundant ones were merged or deleted (hoist#80, and here one release test and three setups: 19.57s to 16.99s measured), and the slowest are kept as slow because their time is those processes."
+      "level": 49.552,
+      "reason": "The rise is host load, not tests: the landings 0fa192d..02eb430 added only millisecond tests (plan.rs, release.rs) and folded two cloud tests into one (fewer binary runs), yet the suite measured 14.96s, then 67.00s, then 49.55s; the slow tests it names are kept for their real-process time."
     }
   ],
   "measured": {

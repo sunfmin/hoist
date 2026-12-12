@@ -1,6 +1,8 @@
-//! `cloud::plan` at its seam: what it decides of what a region holds.
+//! `cloud` at its seam: what `plan` decides of what a region holds, and the
+//! fault of a call the cloud refused.
 
 use hoist_core::{
+    Refusal,
     cloud::{
         self, Action, AutoScalingGroup, Bucket, Class, Database, Kind, LaunchConfiguration,
         Listener, LoadBalancer, Next, Planned, Seen, Subnet, Tag, Vpc,
@@ -333,4 +335,64 @@ fn hoist_s_postgres_as_the_file_wants_it_but_not_running_is_waited_for() {
         assert!(step.changes.is_empty(), "{status}");
         assert!(planned[0].call.is_none(), "{status}");
     }
+}
+
+#[test]
+fn hoist_s_postgres_unlike_the_file_is_left_to_a_person_and_never_resized() {
+    let config = shop();
+    let postgres = &config.regions[0].postgres;
+    let seen = Seen {
+        databases: vec![Database {
+            id: String::from("postgres-1"),
+            name: String::from("shop-intl"),
+            status: String::from("running"),
+            version: postgres.version.clone(),
+            cores: u64::from(postgres.cores),
+            memory: u64::from(postgres.memory),
+            storage: u64::from(postgres.storage_gb) + 10,
+            tags: Some(vec![tag("intl")]),
+        }],
+        ..Seen::default()
+    };
+    let planned = steps(&seen, Kind::Postgres);
+    assert_eq!(planned.len(), 1);
+    let step = &planned[0].step;
+    assert_eq!(step.action, Action::Manual);
+    let why = step.why.as_deref().unwrap();
+    assert!(why.contains("does not resize or upgrade"), "{why}");
+    let changed: Vec<_> = step.changes.iter().map(|c| c.field.as_str()).collect();
+    assert_eq!(changed, ["storage_gb"]);
+    assert!(planned[0].call.is_none());
+}
+
+#[test]
+fn a_postgres_of_a_region_without_zones_is_to_be_made_and_no_call_is_planned() {
+    let config = shop();
+    let mut region = config.regions[0].clone();
+    region.zones.clear();
+    let planned: Vec<Planned> = cloud::plan("shop", &config.binary, &region, &Seen::default(), "")
+        .into_iter()
+        .filter(|planned| planned.step.resource == Kind::Postgres)
+        .collect();
+    assert_eq!(planned.len(), 1);
+    // No zone to find a class in: never a class the cloud does not sell.
+    assert_eq!(planned[0].step.action, Action::Create);
+    assert!(planned[0].call.is_none());
+}
+
+#[test]
+fn a_call_refused_for_its_signature_names_the_credentials_to_set() {
+    let fault = cloud::refused(
+        "intl",
+        "DescribeVpcs",
+        "AuthFailure.SecretIdNotFound",
+        " no such key ",
+    );
+    assert_eq!(fault.code, Refusal::Cloud);
+    assert_eq!(
+        fault.message,
+        "region intl: DescribeVpcs: AuthFailure.SecretIdNotFound: no such key"
+    );
+    assert!(fault.fix.contains(cloud::SECRET_ID), "{}", fault.fix);
+    assert!(fault.fix.contains(cloud::SECRET_KEY), "{}", fault.fix);
 }
