@@ -274,6 +274,15 @@
       "test": "hoist-core::secrets::each_broken_rule_of_secrets_env_is_one_invalid_fault",
       "hash": "5cba308342fc00de",
       "reason": "Its setup must fail to parse and the other's must parse: folding the broken rules into the other's env makes the other's assertions unreachable; none of its fault assertions maps to the other's."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist::cloud::a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before",
+      "kind": "slow-test",
+      "hash": "3681ade8ec374b5f",
+      "seconds": 5.535,
+      "suite_seconds": 57.459,
+      "reason": "Its time is the real binary run six times against the curl stand-in, a process per cloud call: it checks the release command end to end as ADR 0005's promises need, already folded from two tests, with --ready-timeout 0 and HOIST_POLL_MS=1; no in-memory seam for the cloud client exists in hoist-service."
     }
   ],
   "kept_files": [
