@@ -1,11 +1,16 @@
-# What truefit holds here: each promise a decision makes, tied to the test
-# that keeps it (`truefit --help`, "truefit promise"). A decision lives in an
-# ADR, docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
+# What truefit holds here, all of it judged by `truefit check` in gate.sh
+# (`truefit check --help`).
+#
+# Each promise a decision makes, tied to the test that keeps it (`truefit
+# --help`, "truefit promise"). A decision lives in an ADR,
+# docs/adr/<number>-<title>.md. CLAUDE.md is not a source: it tells the
 # tool's agents what to do, and promises nothing of the tool.
 [promises]
 sources = ["docs/adr/*.md"]
-# nextest prints `<binary> <test>`; truefit matches a name after `::`.
-tests = "cargo nextest list --workspace --message-format oneline | sed 's/ /::/'"
+# nextest prints `<binary> <test>`; truefit matches a name after `::`. The
+# list is taken whole before sed reads it, so a suite that does not build
+# fails this command, never an empty list behind sed's exit 0.
+tests = "list=$(cargo nextest list --workspace --message-format oneline) && printf '%s\\n' \"$list\" | sed 's/ /::/'"
 
 [[promise]]
 name = "keeps-no-state"
@@ -103,13 +108,13 @@ check = ["test migrate_runs_on_a_one_off_instance_terminated_whether_it_passes_o
 name = "new-ready-before-old-leaves"
 says = "It scales the group out by a batch, waits for each new instance to pass the load balancer's check of `/readyz`, then takes each old one out of the load balancer, stops its service (SIGTERM, at most 90 seconds), and removes it."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:10"
-check = ["test release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back", "test a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back", "test the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bound"]
+check = ["test release_replaces_each_instance_a_batch_at_a_time_and_rollback_the_same_way_back", "test a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before", "test the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bound"]
 
 [[promise]]
 name = "failed-check-rolls-back"
 says = "A new instance not ready in time, or a 5xx ratio over its bound after a batch, stops the release, and the region is rolled back onto the release before."
 source = "docs/adr/0005-releases-roll-a-batch-at-a-time.md:11"
-check = ["test a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back"]
+check = ["test a_release_not_ready_in_time_or_over_its_5xx_bound_is_rolled_back_or_stuck_with_none_before"]
 
 [[promise]]
 name = "unmeasured-never-passed"
