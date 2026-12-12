@@ -77,3 +77,13 @@ pub fn run(args: &[&str], url: &str, config: &str) -> Result<Answered, String> {
         status,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_quote_a_backslash_and_a_newline_are_escaped_so_the_value_stays_one_string() {
+        assert_eq!(quoted("a\"b\\c\nd"), "\"a\\\"b\\\\c\\nd\"");
+    }
+}
