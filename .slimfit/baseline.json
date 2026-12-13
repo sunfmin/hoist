@@ -440,6 +440,15 @@
       "function": "roll (closure)",
       "hash": "e81a46e1d89c7f5b",
       "reason": "The wait between polls of a batch's new instances against the real cloud: the stand-in makes an instance ready at once or never, so only a release with a ready timeout of a second or more reaches it, a slow test of the binary; and what it decides, the pace of polling, has no outcome a fast test could assert. Without it the loop would hammer the cloud's API."
+    },
+    {
+      "suite": "rust",
+      "file": "crates/hoist-service/src/secrets.rs",
+      "start": 277,
+      "end": 278,
+      "function": "prepare (closure)",
+      "hash": "9321c6ee8b368e35",
+      "reason": "runs only after a real service-account token (HOIST_OP_TOKEN or curl of the instance's user data) signs in to real 1Password through opcore's Wasm client over the network; a fast test could only run it, and what it composes is asserted already: the sign-in fault (a_sign_in_that_fails_is_a_credentials_fault_naming_the_vault) and read_all's results and faults (stand-in vault tests)"
     }
   ],
   "kept_levels": [
