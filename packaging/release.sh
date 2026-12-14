@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 25, 0657eca690f8b0de: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 25, 8c97a378ad982842: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -198,9 +198,31 @@ target() {
 # Windows SDK, which it downloads into its cache the first time.
 builder() {
     case "$1" in
-    linux-*) echo zigbuild ;;
+    linux-*) echo "cargo zigbuild" ;;
     windows-*) echo "xwin build" ;;
     esac
+}
+
+# xwin <subcommand> <argument>...: `cargo xwin <subcommand>`, whatever clang
+# the caller's PATH finds first. cargo-xwin compiles C with clang-cl, on a Mac
+# a link in its cache to the first clang on PATH but /usr/bin's (else
+# xcrun's), rewritten by each run: in the cache every tree on the host
+# shares, one run whose PATH finds a clang that fails as clang-cl (mise's
+# shim of a clang it does not have) breaks every tree's Windows C until
+# another repoints it. So the link is in this tree's own cache, to xcrun's
+# clang, first on PATH; the MSVC CRT and SDK it downloads once stay the
+# shared cache's.
+xwin() {
+    case "$(uname -s)" in
+    Darwin) shared=$HOME/Library/Caches/cargo-xwin ;;
+    *) shared=${XDG_CACHE_HOME:-$HOME/.cache}/cargo-xwin ;;
+    esac
+    own=$PWD/target/cargo-xwin
+    mkdir -p "$shared/xwin" "$own/bin"
+    ln -sfn "$shared/xwin" "$own/xwin"
+    clang=$(xcrun --find clang 2>/dev/null) || clang=
+    [ -z "$clang" ] || ln -sfn "$clang" "$own/bin/clang"
+    env XWIN_CACHE_DIR="$own" PATH="$own/bin:$PATH" cargo xwin "$@"
 }
 
 built() {
@@ -263,24 +285,37 @@ toolchain() {
 # default flags, its --target= among them, are dropped, since zig parses no
 # Rust target.
 check() {
+    # fails <platform>: why, from cargo's stderr in $errs: cc-rs's mark when
+    # the C compiler failed, else Rust that compiles only on unix.
     fails() {
-        echo "release: $NAME does not compile for $1 ($(target "$1")), as the cut builds it: what is used only on unix wants #[cfg(unix)]" >&2
+        if grep -q '^ *error occurred in cc-rs' "$errs"; then
+            echo "release: $NAME does not compile for $1 ($(target "$1")): its C compiler failed, as cc-rs says above, not its Rust" >&2
+        else
+            echo "release: $NAME does not compile for $1 ($(target "$1")), as the cut builds it: what is used only on unix wants #[cfg(unix)]" >&2
+        fi
         exit 1
     }
+    errs=target/release-check.stderr
+    mkdir -p target
     [ -z "$(lacking check)" ] || exit 1
     # shellcheck disable=SC2046 # the targets are words
     toolchain $(for p in $PLATFORMS; do target "$p"; done)
     for p in $PLATFORMS; do
         t=$(target "$p")
-        # shellcheck disable=SC2086 # the build is words
         case "$p" in
         linux-*)
             v=$(echo "$t" | tr - _)
-            env CRATE_CC_NO_DEFAULTS=1 "CC_$v=zig cc -target $(echo "$t" | sed 's/-unknown//')" "AR_$v=zig ar" \
-                cargo check $ALL_IN_ONE --locked --quiet --target "$t" || fails "$p"
+            set -- env CRATE_CC_NO_DEFAULTS=1 "CC_$v=zig cc -target $(echo "$t" | sed 's/-unknown//')" "AR_$v=zig ar" cargo check
             ;;
-        windows-*) cargo xwin check $ALL_IN_ONE --locked --quiet --target "$t" || fails "$p" ;;
+        windows-*) set -- xwin check ;;
         esac
+        # cargo's stderr shown, and kept for fails to read.
+        # shellcheck disable=SC2086 # the build is words
+        "$@" $ALL_IN_ONE --locked --quiet --target "$t" 2>"$errs" || {
+            cat "$errs" >&2
+            fails "$p"
+        }
+        cat "$errs" >&2
     done
 }
 
@@ -359,7 +394,7 @@ others() {
     export "$RELEASE_VAR=$version"
     for p in $PLATFORMS; do
         # shellcheck disable=SC2046,SC2086 # the builder and the build are words
-        cargo $(builder "$p") $ALL_IN_ONE --release --locked --quiet --target "$(target "$p")"
+        $(builder "$p") $ALL_IN_ONE --release --locked --quiet --target "$(target "$p")"
     done
     for p in $PLATFORMS; do
         b=$(built "$p")
