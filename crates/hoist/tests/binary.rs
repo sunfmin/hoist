@@ -56,9 +56,10 @@ fn doctor_names_missing_credentials_with_their_fix() {
 
 #[test]
 fn doctor_names_a_missing_curl_with_its_fix() {
+    let path = scratch("doctor-no-curl");
     let mut command = binary(&["doctor"]);
     command
-        .env("PATH", scratch("doctor-no-curl"))
+        .env("PATH", &*path)
         .env("TENCENTCLOUD_SECRET_ID", "standin-id")
         .env("TENCENTCLOUD_SECRET_KEY", "standin-key");
     let (answer, code) = run(command);
@@ -99,12 +100,28 @@ fn an_unknown_argument_is_refused_with_its_fix_and_exits_2() {
     );
 }
 
-/// A new empty directory of its own for `test`, under the system's temp.
-fn scratch(test: &str) -> std::path::PathBuf {
+/// A new empty directory of its own for `test`, under the system's temp,
+/// removed when the test ends, passed or failed.
+struct Scratch(std::path::PathBuf);
+
+impl std::ops::Deref for Scratch {
+    type Target = std::path::Path;
+    fn deref(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn scratch(test: &str) -> Scratch {
     let dir = std::env::temp_dir().join(format!("hoist-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
-    dir
+    Scratch(dir)
 }
 
 /// The binary, to run with `args` then `--dir <dir>`.
@@ -353,7 +370,7 @@ fn secrets_run_without_a_token_at_its_url_runs_nothing() {
         ]);
         command
             .arg(&ran)
-            .env("PATH", &dir)
+            .env("PATH", &*dir)
             .env("HOIST_OP_TOKEN", "ops_standin");
         let (answer, code) = run(command);
         assert_eq!(
