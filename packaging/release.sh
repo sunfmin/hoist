@@ -98,6 +98,13 @@ PLATFORMS="linux-arm64 linux-x86_64 windows-x86_64"
 # licence, the workspace's, none when it names none.
 DESC=$(sed -n 's/^description = "\(.*\)"$/\1/p' "crates/$NAME/Cargo.toml")
 LICENSE=$(sed -n 's/^license = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
+# A tool made for agents, its repo holding the skill skills/<name>/SKILL.md,
+# says so in its formula: `# audience: agent`, read by what lists the tools
+# an agent has.
+# AUDIENCE is the formula's line for it, with the newline before it.
+AUDIENCE=
+[ ! -f "skills/$NAME/SKILL.md" ] || AUDIENCE='
+  # audience: agent'
 # What every platform builds and check checks: the all-in-one build (`agent-cli
 # help release`), the binary crate with every feature, local, serve and remote
 # for a tool with `serve`; the default features alone are `local`, no server.
@@ -106,6 +113,31 @@ ALL_IN_ONE="-p $NAME --all-features"
 # refused unless its --help lists `<name> serve`, as one built without it does
 # not.
 if grep -Eq '^with = \[.*"serve"' agent-cli.toml; then SERVE=yes; else SERVE=; fi
+
+# described: the desc refused, naming the rule it breaks, unless it is one
+# English sentence of what the tool does: not empty, at most 80 characters
+# (Homebrew's cap), not starting with the tool's name, without `binary` or
+# `parses a command`, without a trailing period. check, build and cut refuse
+# it before they build.
+described() {
+    why=
+    if [ -z "$DESC" ]; then
+        why="it is empty"
+    elif [ "$(printf '%s' "$DESC" | wc -m)" -gt 80 ]; then
+        why="it is over 80 characters"
+    else
+        case "$DESC" in
+        "$NAME" | "$NAME"[!a-zA-Z0-9-]*) why="it starts with the tool's name" ;;
+        *binary*) why="it says \`binary\`" ;;
+        *"parses a command"*) why="it says \`parses a command\`" ;;
+        *.) why="it ends with a period" ;;
+        esac
+    fi
+    [ -z "$why" ] || {
+        echo "release: crates/$NAME/Cargo.toml's description \"$DESC\" is refused: $why. Write one English sentence of what $NAME does for an agent, at most 80 characters, not starting with its name, without implementation words (binary, parses a command), without a trailing period" >&2
+        exit 1
+    }
+}
 
 usage() {
     echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | cut <vX.Y.Z> | serves <file> | signed <file>" >&2
@@ -353,7 +385,7 @@ url_sha() {
 # installer cannot install, is a depends_on or a caveats added here.
 formula() {
     cat <<FORMULA
-class $CLASS < Formula
+class $CLASS < Formula$AUDIENCE
   desc "$DESC"
   homepage "$REPO"
   version "$version"
@@ -581,6 +613,7 @@ end_cut() {
 case "${1:-}" in
 check)
     [ $# -eq 1 ] || usage
+    described
     check
     echo "release: $NAME compiles for $PLATFORMS on $TOOLCHAIN"
     exit 0
@@ -594,6 +627,7 @@ doctor)
 build)
     [ $# -eq 3 ] || usage
     check_tag "$2"
+    described
     build "${2#v}" "$3"
     echo "release: built $NAME $version, universal, and its formula in $3"
     exit 0
@@ -613,6 +647,7 @@ cut) [ $# -eq 2 ] || usage ;;
 *) usage ;;
 esac
 check_tag "$2"
+described
 tag=$2
 started=$(date +%s)
 # Room for the builds (up to about 200s), two runs GitHub gives no runner

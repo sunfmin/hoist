@@ -1,6 +1,6 @@
 [package]
 name = "hoist"
-description = "The hoist binary: parses a command into a Request, carries it to handle, prints its Answer"
+description = "Deploys a service to cloud VMs: migrations, rollouts, rollbacks and secrets"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
