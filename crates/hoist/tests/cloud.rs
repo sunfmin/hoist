@@ -16,9 +16,16 @@ const BINARY: &str = env!("CARGO_BIN_EXE_hoist");
 const APP_ID: &str = "1250000000";
 
 /// A scratch service repository, holding the template's hoist.toml for
-/// `shop`, and an account of the stand-in.
+/// `shop`, and an account of the stand-in; removed when the test ends,
+/// passed or failed.
 struct Account {
     dir: PathBuf,
+}
+
+impl Drop for Account {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 impl Account {
