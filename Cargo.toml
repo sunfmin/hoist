@@ -18,7 +18,7 @@ flux-alloc = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a
 flux-core = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a5bddcce2581b642ca3b779068fa" }
 flux-rs = { git = "https://github.com/flux-rs/flux.git", rev = "a7994160c2d4a5bddcce2581b642ca3b779068fa" }
 # The help, at the agent-cli commit this skeleton was written from.
-agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "029e9588fd2ea46815cd87d95fb6972ba9e79d12" }
+agent-help = { git = "https://github.com/sunfmin/agent-cli", rev = "47d2801cfbd2d258ce57601c52b923a73fd26c57" }
 # The launch configuration's user data, which the cloud takes in base64.
 base64 = "0.22"
 clap = { version = "4.5", features = ["derive"] }
@@ -27,7 +27,7 @@ clap = { version = "4.5", features = ["derive"] }
 postgres = "0.19.15"
 # A throwaway Postgres cluster for a test of `hoist migrate`, from the
 # agent-cli commit agent-help is pinned at.
-agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "029e9588fd2ea46815cd87d95fb6972ba9e79d12", default-features = false, features = ["cluster"] }
+agent-cli-runtime = { git = "https://github.com/sunfmin/agent-cli", rev = "47d2801cfbd2d258ce57601c52b923a73fd26c57", default-features = false, features = ["cluster"] }
 # 1Password through a service account, in-process: the secrets'
 # references read (docs/adr/0003). At the revision optokens and sesame use.
 opcore = { git = "https://github.com/sunfmin/opcore", rev = "37ff1e9fd549c92d9eb0853f21be9182d1d260cd" }
