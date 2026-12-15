@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 24, 82ee90f7c62f1eea: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 25, a6c0f5f01d779df2: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # Checks the refinement types of every crate that enables Flux (its
 # Cargo.toml has `[package.metadata.flux]`), one crate at a time, so the last
 # summary Flux prints in each run is that crate's. Needs Homebrew's
@@ -81,7 +81,7 @@ if [ -z "$built" ]; then
 fi
 pinned=$(sed -n 's|.*git = "https://github.com/flux-rs/flux.git", rev = "\([^"]*\)".*|\1|p' Cargo.toml crates/*/Cargo.toml 2>/dev/null | sort -u | grep -vx "$built" | paste -sd' ' -)
 if [ -n "$pinned" ]; then
-    echo "verify: Cargo.toml pins Flux at $pinned, and $formula was built from $built. Pin every flux-rs.git dependency at rev = \"$built\" (\`agent-cli upgrade\` does it in a tool agent-cli new made), then run cargo update --workspace" >&2
+    echo "verify: Cargo.toml pins Flux at $pinned, and $formula was built from $built. Pin every flux-rs.git dependency at rev = \"$built\", then run cargo update --workspace. \`agent-cli upgrade\` rewrites only a manifest still headed as the skeleton's; for one of the tool's own, its \`pin\` finding names the rev to write" >&2
     exit 1
 fi
 # The tap's cargo-flux comes first, so no cargo-flux an older install left in
