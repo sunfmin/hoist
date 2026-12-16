@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 25, 8c97a378ad982842: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 26, 6ea66e1abeafac77: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -7,9 +7,10 @@
 # binary this repo builds and sunfmin/homebrew-tap's release workflow signs
 # with Developer ID, notarizes and publishes; Linux (musl, with
 # cargo-zigbuild and zig) and Windows (msvc, with cargo-xwin) are built and
-# published from this Mac. factorium.toml's cut step runs `packaging/release.sh
-# cut $FACTORIUM_VERSION` in a worktree at the base's tip, then factorium tags
-# what it left at HEAD and upgrades the formula.
+# published from this Mac. factorium.toml's [cut] runs `packaging/release.sh
+# prepare $FACTORIUM_VERSION` as its step and `publish` as its wait, off the
+# host's heavy queue, in one worktree at the base's tip, then factorium tags
+# what they left at HEAD and upgrades the formula.
 #
 #   release.sh check          the all-in-one build checked (`cargo check`, no
 #                             link) for each platform built here, Linux and Windows,
@@ -39,22 +40,32 @@
 #                             `doctor` asks for, it also builds Linux and
 #                             Windows into <outdir>/dist, each checked, with the
 #                             Scoop manifest. Signs nothing, needs no secret
-#   release.sh cut <vX.Y.Z>   Linux and Windows built, checked and put on the
-#                             tap's release <name>-vX.Y.Z, published if it
-#                             was there as a draft, each archive downloaded
-#                             back from it, unchanged; then build; the
-#                             tag pushed to origin; the tap's release.yml run on
-#                             it and waited for, bounded (RELEASE_WAIT_LIMIT
-#                             seconds from the cut's start, default 2400;
-#                             RELEASE_POLL seconds between polls, default 5 for
-#                             the run to appear, 15 for it to end), run again
-#                             when GitHub never gave it a runner; the macOS
-#                             archive the tap's formula now names downloaded,
-#                             and the cut failed unless `signed` takes its
-#                             binary; then the Scoop manifest pushed to the
-#                             bucket. A cut that ends early cancels the run it
-#                             last dispatched, then takes away the tag it pushed. Run
-#                             again, it publishes the same again
+#   release.sh prepare <vX.Y.Z>
+#                             the cut's part that uses this Mac: Linux and
+#                             Windows built, checked and put on the tap's
+#                             release <name>-vX.Y.Z, published if it was there
+#                             as a draft, each archive downloaded back from it,
+#                             unchanged. Tags nothing, dispatches nothing;
+#                             leaves in target/cut what publish reads
+#   release.sh publish <vX.Y.Z>
+#                             the cut's part that waits, after prepare in the
+#                             same tree at the same commit: the tag pushed to
+#                             origin; the tap's release.yml run on it and waited
+#                             for, bounded (RELEASE_WAIT_LIMIT seconds from
+#                             publish's start, default 2400; RELEASE_POLL
+#                             seconds between polls, default 5 for the run to
+#                             appear, 15 for it to end), run again when GitHub
+#                             never gave it a runner; the macOS archive the
+#                             tap's formula now names downloaded, and the cut
+#                             failed unless `signed` takes its binary; then the
+#                             Scoop manifest pushed to the bucket. One that
+#                             ends early cancels the run it last dispatched,
+#                             then takes away the tag it pushed; on TERM it
+#                             leaves both while that run goes on or is green,
+#                             else takes the tag away
+#   release.sh cut <vX.Y.Z>   prepare, then publish, the limit counted from the
+#                             cut's start. Run again, it publishes the same
+#                             again
 #   release.sh dry-run <vX.Y.Z>
 #                             what build checks before it builds, and the
 #                             formula it would write on stdout, the Linux
@@ -136,7 +147,7 @@ ALL_IN_ONE="-p $NAME --all-features"
 if grep -Eq '^with = \[.*"serve"' agent-cli.toml; then SERVE=yes; else SERVE=; fi
 
 usage() {
-    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | dry-run <vX.Y.Z> | cut <vX.Y.Z> | serves <file> | signed <file>" >&2
+    echo "usage: release.sh check | doctor | build <vX.Y.Z> <outdir> | dry-run <vX.Y.Z> | prepare <vX.Y.Z> | publish <vX.Y.Z> | cut <vX.Y.Z> | serves <file> | signed <file>" >&2
     exit 2
 }
 
@@ -592,14 +603,19 @@ push_file() {
 
 # push_tag <tag>: origin has <tag> on HEAD. factorium's own tag step tags
 # HEAD after the cut and fails on a tag origin already holds, so a tag this
-# cut pushed is taken away again when the cut ends, however it ends (end_cut).
+# cut pushed is taken away again when the cut ends (end_cut), but on a TERM that
+# leaves its run (stopped). $pushed is set before the push, as TERM may come as
+# it ends.
 push_tag() {
     head=$(git rev-parse HEAD)
     # An annotated tag's peeled line (^{}) comes after it: the last line is the commit.
     there=$(git ls-remote origin "refs/tags/$1" "refs/tags/$1^{}" | tail -n1 | cut -f1)
     if [ -z "$there" ]; then
-        git push --quiet origin "$head:refs/tags/$1"
         pushed=yes
+        git push --quiet origin "$head:refs/tags/$1" || {
+            pushed=''
+            exit 1
+        }
     elif [ "$there" != "$head" ]; then
         echo "release: origin's $1 is on $there, not HEAD ($head)" >&2
         exit 1
@@ -642,7 +658,7 @@ never_started() {
     [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
 }
 
-# in_time: the cut's limit is not up.
+# in_time: the limit is not up.
 in_time() {
     [ $(($(date +%s) - started)) -lt "$limit" ]
 }
@@ -671,7 +687,8 @@ dispatch() {
 # cancelled first, so no run is left building a tag that is gone; then the
 # tag it pushed is taken away; then what it built and downloaded.
 end_cut() {
-    if [ "$dispatched" = yes ] && [ "$ended" != yes ]; then
+    trap '' TERM
+    if [ "$dispatched" = yes ] && [ -z "$ended" ]; then
         [ -n "$run" ] || run=$(latest_run "$tag") || run=
         if [ -n "$run" ] && [ "$run" != "$before" ]; then
             gh run cancel "$run" -R "$TAP" >/dev/null ||
@@ -680,8 +697,147 @@ end_cut() {
             echo "release: no release.yml run of $NAME $tag in $TAP found to cancel" >&2
         fi
     fi
-    [ "$pushed" != yes ] || git push --quiet origin ":refs/tags/$tag"
+    [ "$pushed" != yes ] || git push --quiet origin ":refs/tags/$tag" ||
+        echo "release: could not take away origin's $tag: git push origin :refs/tags/$tag" >&2
     rm -rf "$work"
+}
+
+# stopped, on TERM, which factorium sends every process of the cut as its
+# limit is up or its daemon stops, KILL 2s later: too short to cancel a run
+# and take its tag away. So a run that goes on, or is green, is left with its
+# tag, and factorium waits for the version the tag names. With no such run
+# nothing would publish it, and the tag alone is taken away (end_cut).
+stopped() {
+    trap '' TERM
+    if [ "$dispatched" = yes ] && [ "$ended" != red ]; then
+        trap - EXIT
+        echo "release: stopped: $NAME $tag is left to its run, with its tag: https://github.com/$TAP/actions${run:+/runs/$run}" >&2
+        rm -rf "$work"
+    fi
+    exit 143
+}
+
+# prepare: the cut up to its tag, and in target/cut what publish reads: the
+# version and commit it is of, and the Scoop manifest.
+prepare() {
+    rm -rf target/cut
+    vet || exit 1
+    doctor
+
+    # Built here as the tap's runner will, Linux and Windows with it: a tag goes
+    # out only on a commit that builds at its version.
+    build "${tag#v}" "$work/out"
+    dist=$work/out/dist
+
+    # Linux and Windows put on the tap's release first: the formula the tap's
+    # runner writes downloads Linux's from it. A release that is there already
+    # takes the archives again, so a cut that failed half way is run a second
+    # time; the tap's run adds macOS's archive. One there as a draft, left by a
+    # `gh release create` that failed uploading (gh makes it a draft first), is
+    # published: a draft's archives have no public URL.
+    rel=$NAME-v$version
+    archives=$(for p in $PLATFORMS; do echo "$dist/$(archive "$p")"; done)
+    # shellcheck disable=SC2086 # the archives are paths without spaces
+    if draft=$(gh release view "$rel" -R "$TAP" --json isDraft --jq .isDraft 2>/dev/null); then
+        gh release upload "$rel" -R "$TAP" --clobber $archives
+        [ "$draft" = false ] || gh release edit "$rel" -R "$TAP" --draft=false
+    else
+        gh release create "$rel" -R "$TAP" --title "$NAME $version" \
+            --notes "The binaries the formula and the Scoop manifest \`$NAME\` install: macOS universal, Developer ID signed and notarized by this tap's release workflow; Linux and Windows built by $NAME's cut." \
+            $archives
+    fi
+    # Each archive downloads from the release as Homebrew and Scoop will, and is
+    # the one built here, or the cut fails before the tap's run, naming the URL.
+    mkdir -p "$work/served"
+    for p in $PLATFORMS; do
+        a=$(archive "$p")
+        curl -fsSL --retry 3 -o "$work/served/$a" "$base/$a" || {
+            echo "release: $base/$a cannot be downloaded: the tap's release $rel must be published, holding it, before the tap's run" >&2
+            exit 1
+        }
+        cmp -s "$work/served/$a" "$dist/$a" || {
+            echo "release: $base/$a is not the archive this cut built" >&2
+            exit 1
+        }
+    done
+
+    mkdir -p target/cut
+    cp "$dist/$NAME.json" target/cut/
+    echo "$tag $(git rev-parse HEAD)" >target/cut/of
+    echo "release: $NAME $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
+}
+
+# publish: the tag, the tap's run on it, and what that published.
+publish() {
+    [ "$(cat target/cut/of 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
+        echo "release: $NAME $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
+        exit 1
+    }
+    version=${tag#v}
+    before=$(latest_run "$tag")
+    push_tag "$tag"
+    dispatch
+    while :; do
+        state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') || {
+            echo "release: gh run view $run failed; trying again" >&2
+            state=
+        }
+        case "$state" in
+        "completed success")
+            ended=green
+            break
+            ;;
+        completed*)
+            ended=red
+            ran=$(run_jobs "$run")
+            annotations "$ran" >&2
+            # One GitHub never started ends in failure: one cancelled in the queue
+            # was stopped by someone, and is not run again.
+            if [ "$state" = "completed failure" ] && never_started "$ran"; then
+                lost="${lost:-; GitHub gave no runner to run} $run"
+                if in_time; then
+                    echo "release: run $run of $NAME $tag ended '$state', never given a runner: running it again" >&2
+                    sleep "${RELEASE_POLL:-15}"
+                    before=$run
+                    dispatch
+                    continue
+                fi
+            fi
+            echo "release: run $run of $NAME $tag ended '$state'$lost" >&2
+            gh run view "$run" -R "$TAP" --log-failed >&2 || true
+            exit 1
+            ;;
+        esac
+        in_time || {
+            echo "release: run $run of $NAME $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+            exit 1
+        }
+        sleep "${RELEASE_POLL:-15}"
+    done
+
+    # What Homebrew installs on a Mac now: the archive the tap's formula names,
+    # at its sha256, holding a universal binary signed with Developer ID.
+    published=$work/published
+    mkdir -p "$published"
+    gh api "repos/$TAP/contents/Formula/$NAME.rb" -H 'Accept: application/vnd.github.raw' >"$published/$NAME.rb"
+    grep -qF "version \"$version\"" "$published/$NAME.rb" || {
+        echo "release: $TAP's Formula/$NAME.rb is not $NAME $version after run $run" >&2
+        exit 1
+    }
+    url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$published/$NAME.rb" | head -n1)
+    want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$published/$NAME.rb" | head -n1)
+    curl -fsSL --retry 3 -o "$published/macos.tar.gz" "$url"
+    [ "$(sha "$published/macos.tar.gz")" = "$want" ] || {
+        echo "release: $url is not the sha256 $want the formula names" >&2
+        exit 1
+    }
+    tar -xzf "$published/macos.tar.gz" -C "$published" "$NAME"
+    signed "$published/$NAME" || {
+        echo "release: the cut fails: the macOS binary $TAP's run $run published is not Developer ID signed" >&2
+        exit 1
+    }
+    push_file "$BUCKET" "bucket/$NAME.json" "target/cut/$NAME.json" "$NAME $version"
+    echo "release: $NAME $tag is published ($(($(date +%s) - started))s)"
 }
 
 case "${1:-}" in
@@ -724,121 +880,28 @@ signed)
     signed "$2" || exit 1
     exit 0
     ;;
-cut) [ $# -eq 2 ] || usage ;;
+prepare | publish | cut) [ $# -eq 2 ] || usage ;;
 *) usage ;;
 esac
 check_tag "$2"
 tag=$2
+# The limit's start: publish's own, or the whole cut's.
 started=$(date +%s)
-# Room for the builds (up to about 200s), two runs GitHub gives no runner
-# (about 900s each, when it gives up) and a green one (about 200s).
+# Room for two runs GitHub gives no runner (about 900s each, when it gives up)
+# and a green one (about 200s), and in `cut` the builds (up to about 200s).
 limit=${RELEASE_WAIT_LIMIT:-2400}
-# lost: what a cut that fails adds to its reason once a run was never given a
-# runner.
+# ended: how the run last dispatched ended, green or red, empty while it goes
+# on. lost: what a cut that fails adds to its reason once a run was never given
+# a runner.
 pushed='' dispatched='' ended='' run='' before='' lost=''
 work=$(mktemp -d)
 trap end_cut EXIT
-vet || exit 1
-doctor
-
-# Built here as the tap's runner will, Linux and Windows with it: a tag goes
-# out only on a commit that builds at its version.
-build "${tag#v}" "$work/out"
-dist=$work/out/dist
-
-# Linux and Windows put on the tap's release first: the formula the tap's
-# runner writes downloads Linux's from it. A release that is there already
-# takes the archives again, so a cut that failed half way is run a second
-# time; the tap's run adds macOS's archive. One there as a draft, left by a
-# `gh release create` that failed uploading (gh makes it a draft first), is
-# published: a draft's archives have no public URL.
-rel=$NAME-v$version
-archives=$(for p in $PLATFORMS; do echo "$dist/$(archive "$p")"; done)
-# shellcheck disable=SC2086 # the archives are paths without spaces
-if draft=$(gh release view "$rel" -R "$TAP" --json isDraft --jq .isDraft 2>/dev/null); then
-    gh release upload "$rel" -R "$TAP" --clobber $archives
-    [ "$draft" = false ] || gh release edit "$rel" -R "$TAP" --draft=false
-else
-    gh release create "$rel" -R "$TAP" --title "$NAME $version" \
-        --notes "The binaries the formula and the Scoop manifest \`$NAME\` install: macOS universal, Developer ID signed and notarized by this tap's release workflow; Linux and Windows built by $NAME's cut." \
-        $archives
-fi
-# Each archive downloads from the release as Homebrew and Scoop will, and is
-# the one built here, or the cut fails before the tap's run, naming the URL.
-mkdir -p "$work/served"
-for p in $PLATFORMS; do
-    a=$(archive "$p")
-    curl -fsSL --retry 3 -o "$work/served/$a" "$base/$a" || {
-        echo "release: $base/$a cannot be downloaded: the tap's release $rel must be published, holding it, before the tap's run" >&2
-        exit 1
-    }
-    cmp -s "$work/served/$a" "$dist/$a" || {
-        echo "release: $base/$a is not the archive this cut built" >&2
-        exit 1
-    }
-done
-
-before=$(latest_run "$tag")
-push_tag "$tag"
-dispatch
-while :; do
-    state=$(gh run view "$run" -R "$TAP" --json status,conclusion --jq '.status + " " + .conclusion') || {
-        echo "release: gh run view $run failed; trying again" >&2
-        state=
-    }
-    case "$state" in
-    "completed success")
-        ended=yes
-        break
-        ;;
-    completed*)
-        ended=yes
-        ran=$(run_jobs "$run")
-        annotations "$ran" >&2
-        # One GitHub never started ends in failure: one cancelled in the queue
-        # was stopped by someone, and is not run again.
-        if [ "$state" = "completed failure" ] && never_started "$ran"; then
-            lost="${lost:-; GitHub gave no runner to run} $run"
-            if in_time; then
-                echo "release: run $run of $NAME $tag ended '$state', never given a runner: running it again" >&2
-                sleep "${RELEASE_POLL:-15}"
-                before=$run
-                dispatch
-                continue
-            fi
-        fi
-        echo "release: run $run of $NAME $tag ended '$state'$lost" >&2
-        gh run view "$run" -R "$TAP" --log-failed >&2 || true
-        exit 1
-        ;;
-    esac
-    in_time || {
-        echo "release: run $run of $NAME $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
-        exit 1
-    }
-    sleep "${RELEASE_POLL:-15}"
-done
-
-# What Homebrew installs on a Mac now: the archive the tap's formula names,
-# at its sha256, holding a universal binary signed with Developer ID.
-published=$work/published
-mkdir -p "$published"
-gh api "repos/$TAP/contents/Formula/$NAME.rb" -H 'Accept: application/vnd.github.raw' >"$published/$NAME.rb"
-grep -qF "version \"$version\"" "$published/$NAME.rb" || {
-    echo "release: $TAP's Formula/$NAME.rb is not $NAME $version after run $run" >&2
-    exit 1
-}
-url=$(sed -n 's/^ *url "\(.*\)"$/\1/p' "$published/$NAME.rb" | head -n1)
-want=$(sed -n 's/^ *sha256 "\(.*\)"$/\1/p' "$published/$NAME.rb" | head -n1)
-curl -fsSL --retry 3 -o "$published/macos.tar.gz" "$url"
-[ "$(sha "$published/macos.tar.gz")" = "$want" ] || {
-    echo "release: $url is not the sha256 $want the formula names" >&2
-    exit 1
-}
-tar -xzf "$published/macos.tar.gz" -C "$published" "$NAME"
-signed "$published/$NAME" || {
-    echo "release: the cut fails: the macOS binary $TAP's run $run published is not Developer ID signed" >&2
-    exit 1
-}
-push_file "$BUCKET" "bucket/$NAME.json" "$dist/$NAME.json" "$NAME $version"
-echo "release: $NAME $tag is published ($(($(date +%s) - started))s)"
+trap stopped TERM
+case "$1" in
+prepare) prepare ;;
+publish) publish ;;
+cut)
+    prepare
+    publish
+    ;;
+esac
