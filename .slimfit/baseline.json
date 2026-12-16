@@ -2,11 +2,11 @@
   "suites": {
     "rust": {
       "prod_lines": 5211,
-      "test_lines": 4943,
-      "tests": 125,
+      "test_lines": 5018,
+      "tests": 128,
       "failures": 0,
       "test_seconds": 0.025,
-      "covered_lines": 3351,
+      "covered_lines": 3359,
       "uncovered_lines": 11
     }
   },
@@ -61,12 +61,6 @@
       "test": "hoist-core::init::another_file_is_never_written_over",
       "hash": "feeae71239484b29",
       "reason": "It asserts init::decide's Step::Nothing and the Exists refusal at the pure seam; the binary test asserts the exit and file through a process."
-    },
-    {
-      "suite": "rust",
-      "test": "hoist-core::init::no_file_is_written_whole_with_its_undo",
-      "hash": "2d5131557be53a55",
-      "reason": "It asserts the step writes the template whole and the undo command exactly; the dry-run binary test asserts only changed and that no file is written."
     },
     {
       "suite": "rust",
@@ -301,6 +295,12 @@
       "seconds": 3.354,
       "suite_seconds": 57.459,
       "reason": "Its time is two applies of the real binary against the curl stand-in, a process per cloud call: the second apply's report of what the edited file no longer wants, and that it writes no delete, is what it checks; the first apply makes the region it reads."
+    },
+    {
+      "suite": "rust",
+      "test": "hoist-core::init::no_file_is_written_whole_with_its_undo",
+      "hash": "bceb81bf0deea26f",
+      "reason": "It asserts the step writes the template whole and the undo command exactly, quoted where the directory needs it; the dry-run binary test asserts only changed and that no file is written."
     }
   ],
   "kept_files": [
@@ -467,8 +467,8 @@
   ],
   "measured": {
     "rust": {
-      "uncovered_lines": 98,
-      "test_seconds": 49.552
+      "uncovered_lines": 90,
+      "test_seconds": 16.578
     }
   }
 }

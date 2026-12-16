@@ -27,15 +27,25 @@ fn refusal(answer: &Answer) -> Option<Refusal> {
 
 #[test]
 fn no_file_is_written_whole_with_its_undo() {
-    let (step, answer) = init::decide(&WRITE, None);
-    assert_eq!(step, Step::Write(config::template("shop")));
-    let undo = vec![String::from("hoist init --dir . --service shop --remove")];
-    let expected = Answer::Init {
-        path: String::from("./hoist.toml"),
-        changed: true,
-        undo: Some(undo),
-    };
-    assert_eq!(answer, expected);
+    let cases = [
+        ("a plain directory", ".", "."),
+        (
+            "one that needs quotes",
+            "my repo/it's",
+            r"'my repo/it'\''s'",
+        ),
+    ];
+    for (case, dir, word) in cases {
+        let (step, answer) = init::decide(&Init { dir, ..WRITE }, None);
+        assert_eq!(step, Step::Write(config::template("shop")), "{case}");
+        let undo = vec![format!("hoist init --dir {word} --service shop --remove")];
+        let expected = Answer::Init {
+            path: format!("{dir}/hoist.toml"),
+            changed: true,
+            undo: Some(undo),
+        };
+        assert_eq!(answer, expected, "{case}");
+    }
 }
 
 #[test]
@@ -105,25 +115,6 @@ fn a_service_that_is_not_a_name_is_invalid_and_its_fix_names_the_flag() {
         unreachable!()
     };
     assert!(faults[0].fix.contains("--service"), "{}", faults[0].fix);
-}
-
-#[test]
-fn a_directory_with_a_space_is_quoted_in_the_undo() {
-    let init = Init {
-        dir: "my repo/it's",
-        ..WRITE
-    };
-    let (_, answer) = init::decide(&init, None);
-    let Answer::Init {
-        undo: Some(undo), ..
-    } = answer
-    else {
-        unreachable!()
-    };
-    assert_eq!(
-        undo,
-        ["hoist init --dir 'my repo/it'\\''s' --service shop --remove"]
-    );
 }
 
 #[test]
