@@ -1,0 +1,12 @@
+{
+  "tree": "2a3e110dbc82d90786693ba39f802086ec4f01cb+d1fba762150c532c",
+  "picker": "codex:01a27fa3-4491-79a0-aeff-b4e754be158c:default",
+  "author": "claude-code:14d95c98-a4c9-5301-820d-e85718040a22:opus",
+  "none": "The merged test retains the exact undo command for the same space-and-apostrophe path and checks the full answer for both directory cases.",
+  "removed_tests": {
+    "rust": [
+      "crates/hoist-core/tests/init.rs:111: a_directory_with_a_space_is_quoted_in_the_undo"
+    ]
+  },
+  "added_lines": 0
+}
