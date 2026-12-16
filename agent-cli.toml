@@ -1,6 +1,11 @@
 # What this tool chose at `agent-cli new`, and the skeleton it was made from:
 # `agent-cli help capabilities`.
 name = "hoist"
-skeleton = 25
+skeleton = 26
 with = []
 release = true
+
+# factorium.toml took skeleton 26's `[cut]` beside a `[gate]` of its own.
+[[taken]]
+file = "factorium.toml"
+skeleton = 26

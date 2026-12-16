@@ -18,12 +18,14 @@ regenerated = [".slimfit/baseline.json", ".docfit/baseline.json", ".truefit/mode
 slow = "./slow.sh"
 slow_limit = 600
 
-# A release, as `agent-cli help release` says: Linux and Windows built here
-# and put on the tap's release, the universal macOS build, then the tap's
-# run, which signs and notarizes it (packaging/release.sh, which waits at
-# most 2400s).
+# A release, as `agent-cli help release` says: the step builds every platform
+# here and puts Linux and Windows on the tap's release; the wait, off the
+# heavy queue, pushes the tag and waits for the tap's run, which signs and
+# notarizes macOS (packaging/release.sh, which waits at most 2400s). `limit`
+# bounds each from its own start.
 [cut]
-steps = ["packaging/release.sh cut $FACTORIUM_VERSION"]
+steps = ["packaging/release.sh prepare $FACTORIUM_VERSION"]
+wait = "packaging/release.sh publish $FACTORIUM_VERSION"
 formula = "sunfmin/tap/hoist"
 limit = 2700
 
