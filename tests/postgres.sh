@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 24, 6f7e384523e3a2dc: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 28, 93a8b11970caaf9f: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # The Postgres a store's `postgres` tests run, the major version below, found
 # on the PATH or where pixi installs it; with none, it refuses naming the line
 # that installs it.
@@ -7,9 +7,11 @@
 #   tests/postgres.sh              prints the directory of its initdb, pg_ctl
 #                                  and postgres; a gate runs it first, so a
 #                                  host without it is told so once
-#   tests/postgres.sh start <dir>  makes a throwaway cluster in <dir>, an
-#                                  empty directory, started on a unix socket
+#   tests/postgres.sh start <dir>  makes a throwaway cluster in <dir>, made
+#                                  if not there, started on a unix socket
 #                                  there, and prints its connection string;
+#                                  a <dir> too long for the socket's path is
+#                                  refused before anything is made;
 #                                  first it removes this user's System V
 #                                  shared-memory segments no process is
 #                                  attached to and whose creator is dead.
@@ -21,8 +23,6 @@
 #                                  and offers a copy of what that made
 #   tests/postgres.sh stop <dir>   stops the cluster in <dir>; its caller
 #                                  removes <dir>
-#
-# Keep <dir> short: a unix socket's path is at most 103 bytes on macOS.
 set -e
 major=18
 install="pixi global install postgresql=$major"
@@ -60,6 +60,16 @@ case "${1:-}" in
     echo "$bin"
     ;;
 start)
+    # The longest path a unix socket may have, which Postgres would refuse
+    # only once its data is made.
+    limit=103
+    if [ "$(uname)" = Linux ]; then limit=107; fi
+    socket="$2/s/.s.PGSQL.5432"
+    length=$(($(printf %s "$socket" | wc -c)))
+    if [ "$length" -gt "$limit" ]; then
+        echo "postgres: the socket $socket is $length bytes, over the $limit a unix socket's path may have: start the cluster in a shorter directory (TMPDIR, for a test's)" >&2
+        exit 1
+    fi
     # A postmaster killed without a clean shutdown leaves its segment, one of
     # the 32 a macOS host allows (kern.sysv.shmmni), until no initdb starts:
     # "could not create shared memory segment: No space left on device". Only
