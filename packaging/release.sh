@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 27, ec996d7acc24c828: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 29, 44cf004a5d7a1613: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -55,7 +55,8 @@
 #                             publish's start, default 2400; RELEASE_POLL
 #                             seconds between polls, default 5 for the run to
 #                             appear, 15 for it to end), run again when GitHub
-#                             never gave it a runner; the macOS archive the
+#                             never gave a job of it a runner and none that
+#                             ran failed; the macOS archive the
 #                             tap's formula now names downloaded, and the cut
 #                             failed unless `signed` takes its binary; then the
 #                             Scoop manifest pushed to the bucket. One that
@@ -630,14 +631,16 @@ latest_run() {
         --jq "[.[] | select(.displayTitle == \"$NAME $1\") | .databaseId] | max // empty"
 }
 
-# run_jobs <run>: the run's jobs, a line each: its id, its runner's id (0: GitHub
-# gave it none) and how many steps it ran. Nothing when they cannot be read in
-# 5 tries: a read that fails prints the error's body on stdout, --jq not
-# applied, so only one that succeeded is printed.
+# run_jobs <run>: the run's jobs, a line each: its id and how it went: `skipped`,
+# `unstarted` (GitHub gave it no runner, and it ran no step), else the
+# conclusion of a job that ran. Nothing when they cannot be read in 5 tries: a
+# read that fails prints the error's body on stdout, --jq not applied, so only
+# one that succeeded is printed.
 run_jobs() {
     for _ in 1 2 3 4 5; do
         jobs=$(gh api "repos/$TAP/actions/runs/$1/jobs" \
-            --jq '.jobs[] | "\(.id) \(.runner_id // 0) \(.steps | length)"') && echo "$jobs" && return
+            --jq '.jobs[] | "\(.id) \(if .conclusion != "skipped" and (.runner_id // 0) == 0 and .steps == []
+                then "unstarted" else .conclusion end)"') && echo "$jobs" && return
         echo "release: the jobs of run $1 could not be read; trying again" >&2
         sleep "${RELEASE_POLL:-5}"
     done
@@ -652,10 +655,11 @@ annotations() {
     done
 }
 
-# never_started <jobs>: exit 0 if there are jobs, and none of them had a
-# runner or ran a step.
-never_started() {
-    [ -n "$1" ] && ! echo "$1" | grep -qv ' 0 0$'
+# lacked_runner <jobs>: exit 0 if a job was never given a runner and none that
+# ran failed: one that ran is green, or was cancelled with its run's others.
+lacked_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
 # in_time: the limit is not up.
@@ -795,12 +799,12 @@ publish() {
             ended=red
             ran=$(run_jobs "$run")
             annotations "$ran" >&2
-            # One GitHub never started ends in failure: one cancelled in the queue
+            # One that lacked a runner ends in failure: one cancelled in the queue
             # was stopped by someone, and is not run again.
-            if [ "$state" = "completed failure" ] && never_started "$ran"; then
+            if [ "$state" = "completed failure" ] && lacked_runner "$ran"; then
                 lost="${lost:-; GitHub gave no runner to run} $run"
                 if in_time; then
-                    echo "release: run $run of $NAME $tag ended '$state', never given a runner: running it again" >&2
+                    echo "release: run $run of $NAME $tag ended '$state', a job of it never given a runner: running it again" >&2
                     sleep "${RELEASE_POLL:-15}"
                     before=$run
                     dispatch
@@ -897,7 +901,7 @@ limit=${RELEASE_WAIT_LIMIT:-2400}
 # dispatched: the last dispatch, asked of GitHub or answered yes, empty before
 # the first. ended: how the run last dispatched ended, green or red, empty
 # while it goes on. lost: what a cut that fails adds to its reason once a run
-# was never given a runner.
+# had a job never given a runner.
 pushed='' dispatched='' ended='' run='' before='' lost=''
 work=$(mktemp -d)
 trap end_cut EXIT
