@@ -181,18 +181,7 @@ impl Client<'_> {
             tag.replace('/', "%2F")
         );
         let answered = self.cos(bucket, &["--request", "PUT"], &[&header], "")?;
-        if answered.status == 200 {
-            return Ok(());
-        }
-        let code = cloud::xml_text(&answered.body, "Code").unwrap_or("");
-        let message = cloud::xml_text(&answered.body, "Message").unwrap_or("");
-        let said = format!("HTTP {}", answered.status);
-        Err(cloud::refused(
-            &self.region.name,
-            "PutBucket",
-            code,
-            if message.is_empty() { &said } else { message },
-        ))
+        made(&self.region.name, &answered)
     }
 }
 
@@ -232,6 +221,23 @@ fn tagged(bucket: &str, tagging: &curl::Answered) -> Result<Bucket, Fault> {
             "GET ?tagging of the bucket {bucket} answered HTTP {status}"
         ))),
     }
+}
+
+/// Whether COS made the bucket of region `region`, as it answered its `PUT`:
+/// a refusal says what COS said, or the HTTP status when it said nothing.
+fn made(region: &str, put: &curl::Answered) -> Result<(), Fault> {
+    if put.status == 200 {
+        return Ok(());
+    }
+    let code = cloud::xml_text(&put.body, "Code").unwrap_or("");
+    let message = cloud::xml_text(&put.body, "Message").unwrap_or("");
+    let said = format!("HTTP {}", put.status);
+    Err(cloud::refused(
+        region,
+        "PutBucket",
+        code,
+        if message.is_empty() { &said } else { message },
+    ))
 }
 
 /// The seconds since the Unix epoch.
@@ -506,5 +512,24 @@ mod tests {
             fault.message,
             "GET ?tagging of the bucket shop-1250000000 answered HTTP 500"
         );
+    }
+
+    #[test]
+    fn a_bucket_the_cloud_refuses_is_named_with_what_cos_said() {
+        let refused = |body| {
+            let body = String::from(body);
+            made("intl", &curl::Answered { body, status: 400 }).unwrap_err()
+        };
+        let fault = refused(
+            "<Error><Code>InvalidBucketName</Code>\
+             <Message>The bucket name is not valid.</Message></Error>",
+        );
+        assert_eq!(fault.code, Refusal::Cloud);
+        assert_eq!(
+            fault.message,
+            "region intl: PutBucket: InvalidBucketName: The bucket name is not valid."
+        );
+        let fault = refused("");
+        assert!(fault.message.ends_with("HTTP 400"), "{}", fault.message);
     }
 }

@@ -644,27 +644,6 @@ fn a_write_the_cloud_refuses_stops_apply_and_exits_10() {
 }
 
 #[test]
-fn a_bucket_the_cloud_refuses_is_named_with_what_cos_said() {
-    let account = applied("bucket-refused");
-    account.state(|state| state["buckets"] = json!({}));
-    let (answer, code) = account.run(
-        &["apply", "--region", "intl"],
-        &[("FAKE_CURL_FAULT", "refused")],
-    );
-    assert_eq!(
-        (answer["faults"][0]["code"].as_str(), code),
-        (Some("cloud"), 10),
-        "{answer}"
-    );
-    let message = answer["error"].as_str().unwrap();
-    assert!(
-        message.contains("PutBucket: InvalidBucketName")
-            && message.contains("The bucket name is not valid."),
-        "{message}"
-    );
-}
-
-#[test]
 fn a_cloud_out_of_reach_is_a_tool_fault_and_exits_11() {
     let account = Account::new("unreachable");
     let (answer, code) = account.run(
