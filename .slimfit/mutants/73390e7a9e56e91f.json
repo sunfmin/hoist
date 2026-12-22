@@ -1,0 +1,16 @@
+{
+  "tree": "c3eb33ea6d0180c4b1000da5abbb2c484bb1718d+d1fba762150c532c",
+  "picker": "codex:01a29ec8-2938-7001-9520-e4ef56f5d65a:default",
+  "author": "claude-code:6be15a85-6eea-5ae2-be6c-6edd7c99d664:opus",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-service/src/tencent.rs:178:9: replace Client<'_>::create_bucket -> Result<(), Fault> with Ok(())",
+        "why": "The replacement test calls made directly, so skipping the PUT and silently reporting success could escape detection after the end-to-end refusal test was removed.",
+        "outcome": "killed",
+        "first_outcome": "killed"
+      }
+    ]
+  },
+  "added_lines": 15
+}
