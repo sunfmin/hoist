@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-cli skeleton 29, 44cf004a5d7a1613: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
+# agent-cli skeleton 30, 669a5baeda5e5e75: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -56,7 +56,9 @@
 #                             seconds between polls, default 5 for the run to
 #                             appear, 15 for it to end), run again when GitHub
 #                             never gave a job of it a runner and none that
-#                             ran failed; the macOS archive the
+#                             ran failed, and exit 75 when only that kept
+#                             it from a green one within the limit, for
+#                             factorium to cut again; the macOS archive the
 #                             tap's formula now names downloaded, and the cut
 #                             failed unless `signed` takes its binary; then the
 #                             Scoop manifest pushed to the bucket. One that
@@ -105,6 +107,9 @@ CLASS=$(echo "$NAME" | awk -F- '{ for (i = 1; i <= NF; i++) printf "%s%s", toupp
 REPO=https://github.com/sunfmin/$NAME
 TAP=sunfmin/homebrew-tap
 BUCKET=sunfmin/scoop-bucket
+# EX_TEMPFAIL, how a cut tells factorium its release host had no room
+# (`factorium help factorium-toml`, [cut]).
+NO_ROOM=75
 # A release builds on stable (`agent-cli help release`): Flux's attributes
 # expand to nothing there. Pinned, so the tap's runner builds what this Mac
 # built; the gate's nightly, flux-toolchain's, is the gate's alone.
@@ -662,6 +667,12 @@ lacked_runner() {
         ! echo "$1" | grep -Eqv ' (unstarted|skipped|success|cancelled)$'
 }
 
+# awaits_runner <jobs>: exit 0 if a job waits for a runner and none has had one.
+awaits_runner() {
+    echo "$1" | grep -q ' unstarted$' &&
+        ! echo "$1" | grep -Eqv ' (unstarted|skipped)$'
+}
+
 # in_time: the limit is not up.
 in_time() {
     [ $(($(date +%s) - started)) -lt "$limit" ]
@@ -775,7 +786,10 @@ prepare() {
     echo "release: $NAME $tag is prepared: packaging/release.sh publish $tag tags and publishes it"
 }
 
-# publish: the tag, the tap's run on it, and what that published.
+# publish: the tag, the tap's run on it, and what that published. It exits
+# NO_ROOM when the limit is up and all that was missing is a runner: factorium
+# then cuts again by itself and tells nobody until its `cut_room_bound`. So
+# nothing that someone must mend, or that someone did, may exit so.
 publish() {
     [ "$(cat target/cut/of 2>/dev/null)" = "$tag $(git rev-parse HEAD)" ] || {
         echo "release: $NAME $tag is not prepared at this commit: packaging/release.sh prepare $tag" >&2
@@ -797,6 +811,7 @@ publish() {
             ;;
         completed*)
             ended=red
+            code=1
             ran=$(run_jobs "$run")
             annotations "$ran" >&2
             # One that lacked a runner ends in failure: one cancelled in the queue
@@ -810,14 +825,25 @@ publish() {
                     dispatch
                     continue
                 fi
+                code=$NO_ROOM
             fi
             echo "release: run $run of $NAME $tag ended '$state'$lost" >&2
             gh run view "$run" -R "$TAP" --log-failed >&2 || true
-            exit 1
+            exit "$code"
             ;;
         esac
         in_time || {
             echo "release: run $run of $NAME $tag still '$state' after ${limit}s: gh run view $run -R $TAP$lost" >&2
+            # Only `queued` and `in_progress` wait for a runner: `waiting` is for
+            # someone's approval, `pending` for another run.
+            case "$state" in
+            queued* | in_progress*)
+                if awaits_runner "$(run_jobs "$run")"; then
+                    echo "release: GitHub gave run $run no runner" >&2
+                    exit "$NO_ROOM"
+                fi
+                ;;
+            esac
             exit 1
         }
         sleep "${RELEASE_POLL:-15}"
