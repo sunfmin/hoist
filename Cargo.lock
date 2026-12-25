@@ -392,7 +392,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 [[package]]
 name = "factum"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/factum?rev=1ab992dfc3d4838e1b51d0175e56d88b1e250c36#1ab992dfc3d4838e1b51d0175e56d88b1e250c36"
+source = "git+https://github.com/sunfmin/factum?rev=1f2773bdfdc948d9e64f4207f4e326ff34c38406#1f2773bdfdc948d9e64f4207f4e326ff34c38406"
 dependencies = [
  "factum-core",
  "factum-store",
@@ -404,7 +404,7 @@ dependencies = [
 [[package]]
 name = "factum-core"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/factum?rev=1ab992dfc3d4838e1b51d0175e56d88b1e250c36#1ab992dfc3d4838e1b51d0175e56d88b1e250c36"
+source = "git+https://github.com/sunfmin/factum?rev=1f2773bdfdc948d9e64f4207f4e326ff34c38406#1f2773bdfdc948d9e64f4207f4e326ff34c38406"
 dependencies = [
  "serde",
  "serde_json",
@@ -414,7 +414,7 @@ dependencies = [
 [[package]]
 name = "factum-sealed"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/factum?rev=1ab992dfc3d4838e1b51d0175e56d88b1e250c36#1ab992dfc3d4838e1b51d0175e56d88b1e250c36"
+source = "git+https://github.com/sunfmin/factum?rev=1f2773bdfdc948d9e64f4207f4e326ff34c38406#1f2773bdfdc948d9e64f4207f4e326ff34c38406"
 dependencies = [
  "chacha20poly1305 0.10.1",
  "factum-core",
@@ -427,7 +427,7 @@ dependencies = [
 [[package]]
 name = "factum-store"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/factum?rev=1ab992dfc3d4838e1b51d0175e56d88b1e250c36#1ab992dfc3d4838e1b51d0175e56d88b1e250c36"
+source = "git+https://github.com/sunfmin/factum?rev=1f2773bdfdc948d9e64f4207f4e326ff34c38406#1f2773bdfdc948d9e64f4207f4e326ff34c38406"
 dependencies = [
  "factum-core",
  "serde",
@@ -820,7 +820,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 [[package]]
 name = "opcore"
 version = "0.1.0"
-source = "git+https://github.com/sunfmin/opcore?rev=70514fdd68e03a60ee0d5a21599bd1ba2f227c23#70514fdd68e03a60ee0d5a21599bd1ba2f227c23"
+source = "git+https://github.com/sunfmin/opcore?rev=096d1974b7da226e16ac5fd58cb66187b05a88db#096d1974b7da226e16ac5fd58cb66187b05a88db"
 dependencies = [
  "chacha20poly1305 0.11.0",
  "factum",
