@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "Release Hoist only when the owner asks.",
+  "source": "docs/adr/0008-sendoff-releases-hoist.md:9",
+  "why": "An instruction to the person or agent releasing Hoist. Hoist cannot tell who requested a release."
+}
