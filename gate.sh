@@ -46,7 +46,7 @@ require_version truefit 0.1.44
 truefit check
 
 # Check the universal macOS build and formula offline.
-require_version sendoff 0.1.0
+require_version sendoff 0.1.2
 sendoff check
 
 # Check the model and its committed traces on every change.
