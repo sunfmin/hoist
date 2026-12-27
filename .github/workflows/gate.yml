@@ -4,7 +4,7 @@ on:
   push:
   pull_request:
 env:
-  TAP_REV: "7ae9381ea111b98ef7c24b2287c2a992ae497365"
+  TAP_REV: "f7d06b6129158adba27f6bd467f1b41d04ad613b"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_FROM_API: "1"
 jobs:
