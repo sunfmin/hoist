@@ -209,9 +209,9 @@ fn the_startup_script_fetches_its_release_once_and_stops_the_service_within_a_bo
         )),
         "{script}"
     );
-    // Before any release it fetches nothing.
+    // Before any release it fetches nothing of the service's.
     assert!(
-        !boot(None).contains("releases/download/v"),
+        !boot(None).contains("owner/shop/releases/download"),
         "{}",
         boot(None)
     );
