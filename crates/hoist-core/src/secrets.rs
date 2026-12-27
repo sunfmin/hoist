@@ -23,10 +23,6 @@ pub const TOKEN_LINE: &str = "# hoist-token: ";
 /// Where hoist is installed on each instance.
 pub const INSTALLED: &str = "/usr/local/bin/hoist";
 
-/// The tap whose releases carry hoist's Linux archives
-/// (packaging/release.sh).
-const TAP: &str = "https://github.com/sunfmin/homebrew-tap/releases/download";
-
 /// A reference to one field in 1Password: `op://<vault>/<item>/<field>`,
 /// or `op://<vault>/<item>/<section>/<field>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -246,7 +242,7 @@ pub fn install(version: &str) -> String {
     aarch64 | arm64) platform=linux-arm64 ;;
     *) platform=linux-x86_64 ;;
     esac
-    curl -fsSL --retry 5 "{TAP}/{BINARY}-v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
+    curl -fsSL --retry 5 "https://github.com/sunfmin/{BINARY}/releases/download/v{version}/{BINARY}-{version}-$platform.tar.gz" | tar -xz -C /usr/local/bin {BINARY}
 fi
 "#
     )

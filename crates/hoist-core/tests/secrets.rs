@@ -117,7 +117,7 @@ fn the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run(
     );
     assert!(
         script.contains(
-            "https://github.com/sunfmin/homebrew-tap/releases/download/hoist-v0.2.0/hoist-0.2.0-$platform.tar.gz"
+            "https://github.com/sunfmin/hoist/releases/download/v0.2.0/hoist-0.2.0-$platform.tar.gz"
         ),
         "{script}"
     );

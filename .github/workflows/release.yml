@@ -1,0 +1,36 @@
+# The tap verifies the Linux downloads against SHA256SUMS before publishing
+# its formula. sendoff finds this tag build by its run name.
+name: release
+run-name: release ${{ github.ref_name }}
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+permissions:
+  contents: write
+jobs:
+  archives:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v2
+      - name: Build Linux and Windows archives
+        run: |
+          { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
+          packaging/release.sh archives "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
+      - name: Publish at the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$GITHUB_REF_NAME
+          if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
+            # An interrupted upload can leave a draft. Leave public archives alone.
+            test "$draft" = true
+            gh release upload "$tag" --clobber "$RUNNER_TEMP"/dist/*
+            gh release edit "$tag" --draft=false
+          else
+            gh release create "$tag" --verify-tag --title "hoist ${tag#v}" \
+              --notes "Linux and Windows archives for Hoist. The Homebrew tap signs and publishes the macOS build." \
+              "$RUNNER_TEMP"/dist/*
+          fi

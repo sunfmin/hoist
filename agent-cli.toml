@@ -5,7 +5,7 @@ skeleton = 31
 with = []
 release = true
 
-# factorium.toml took skeleton 26's `[cut]` beside a `[gate]` of its own.
+# sendoff supersedes the release steps Hoist took from skeleton 26 (ADR 0008).
 [[taken]]
 file = "factorium.toml"
 skeleton = 26
