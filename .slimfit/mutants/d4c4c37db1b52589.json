@@ -1,0 +1,28 @@
+{
+  "tree": "f289e04cc496623ef402cc68997674c04763d121+d1fba762150c532c",
+  "picker": "claude-code:19169a2d:claude-opus-5-6",
+  "author": "codex:ringmaster-69:gpt-6.3-astra",
+  "picks": {
+    "rust": [
+      {
+        "name": "crates/hoist-core/src/secrets.rs:239:5: replace install -> String with String::new()",
+        "why": "An instance would start without hoist and no deploy would reach it.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "hoist-core::secrets::the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run"
+        ]
+      },
+      {
+        "name": "crates/hoist-core/src/secrets.rs:239:5: replace install -> String with \"xyzzy\".into()",
+        "why": "An instance would run a script that does not download the released archive for its platform.",
+        "outcome": "killed",
+        "first_outcome": "killed",
+        "killed_by": [
+          "hoist-core::secrets::the_startup_script_installs_hoist_and_starts_the_service_through_secrets_run"
+        ]
+      }
+    ]
+  },
+  "added_lines": 1
+}
