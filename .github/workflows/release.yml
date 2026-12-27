@@ -1,28 +1,54 @@
 # The tap verifies the Linux downloads against SHA256SUMS before publishing
 # its formula. sendoff finds this tag build by its run name.
 name: release
-run-name: release ${{ github.ref_name }}
+run-name: ${{ github.event_name == 'push' && format('release {0}', github.ref_name) || 'check release build' }}
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  archives:
+  build:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v2
-      - name: Build Linux and Windows archives
+      - name: Build and check the archives
         run: |
           { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
-          packaging/release.sh archives "$GITHUB_REF_NAME" "$RUNNER_TEMP/dist"
+          tag=$GITHUB_REF_NAME
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            tag=v$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+            packaging/release.sh build "$tag" "$RUNNER_TEMP/mac"
+          fi
+          packaging/release.sh archives "$tag" "$RUNNER_TEMP/dist"
+          (cd "$RUNNER_TEMP/dist" && shasum -a 256 -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: archives
+          path: ${{ runner.temp }}/dist
       - name: Publish at the existing tag
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
+          (cd "$RUNNER_TEMP/dist" && sha256sum -c SHA256SUMS)
           tag=$GITHUB_REF_NAME
           if draft=$(gh release view "$tag" --json isDraft --jq .isDraft); then
             # An interrupted upload can leave a draft. Leave public archives alone.
