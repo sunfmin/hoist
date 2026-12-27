@@ -2,8 +2,9 @@ How hoist itself is checked, and which file of its repository does what: for an 
 
 ## What runs when
 
-- `./gate.sh` is the one definition of "may land", the same for a person and for factorium (`factorium.toml` names it as `[gate] fast`). In order: `cargo fmt`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (the Linux and Windows builds), `docfit check`, `truefit check` (each stand-in against its cases, each promise by its test), `slimfit check` (the tests, by nextest), the doctests.
-- `truefit sim` and `truefit model` run in no gate: `factorium.toml` names no `slow` script yet. They are run by hand after a change to what they cover, and their records committed: `.truefit/sim.reached.json` and `.truefit/models/apply.json`. `truefit promise` reads those records, and a promise whose `check` names `sim` or `model apply` stands on them.
+- The director coordinates work with `ringmaster`, runs `./gate.sh` once on the committed changes and pushes the default branch directly when it passes.
+- The gate runs `cargo fmt --all --check`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (descriptions and cross-compilation), `docfit check`, `truefit check` (stand-ins and promises), `./slow.sh` (the model and its traces), `slimfit check` (nextest and checks on the changes since `origin/main`) and the doctests.
+- After a change to what the simulation covers, run `truefit sim` by hand. Commit changes to `.truefit/sim.reached.json` and the model's `.truefit/models/apply.json`. `truefit promise` reads those records for checks named `sim` or `model apply`.
 - `truefit contract --real tencentcloud` runs the same cases against the real cloud. It needs what the stand-in's `needs` names, a Tencent Cloud key in the optokens Profile `tencentcloud`; `tests/contract/real-ready` answers whether this host has it.
 
 ## The simulation and the model of `hoist apply`

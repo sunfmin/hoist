@@ -27,7 +27,7 @@ compile_error!("no transport: build with the feature `local`");
 ///
 /// {table:refusal}
 ///
-/// Run `hoist <command> --help` before a command's first run; start with `hoist doctor`, then `hoist init` in the service's repository, `hoist check`, `hoist plan`, and `hoist apply`; then `hoist release <version>` for each release, and `hoist status`.
+/// Run `hoist <command> --help` before a command's first run. Start with `hoist doctor`, then `hoist init` in the service's repository, `hoist check`, `hoist plan`, and `hoist apply`. When the owner asks for a rollout, run `hoist release <version>` and check `hoist status`.
 #[derive(Parser)]
 #[command(name = "hoist", version = VERSION)]
 #[command(verbatim_doc_comment, disable_help_subcommand = true)]
@@ -210,14 +210,9 @@ enum Command {
     },
     /// Rolls a release onto each region's instances, a batch at a time, and puts the region back on the release before when a batch fails a check.
     ///
-    /// Run it once a release's binary is on its GitHub release ([formats](help:formats), `[binary]`); it reads and writes as `hoist apply`, region after region (`--region` for one), and needs `apply` to have made the region. A service's `factorium.toml` releases each version it cuts with it:
+    /// When the owner requests a rollout, wait for the service's release script to publish the asset named in `[binary]` ([formats](help:formats)). Use that GitHub release's tag. The command reads and writes as `hoist apply` does, one region at a time (`--region` for one). Run `hoist apply` first to create the region.
     ///
-    /// ```toml
-    /// [cut]
-    /// steps = ["packaging/release.sh cut $FACTORIUM_VERSION", "hoist release $FACTORIUM_VERSION"]
-    /// ```
-    ///
-    /// run where `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` and `HOIST_OP_TOKEN` are in the environment, as `(eval "$(optokens env <profile>)"; hoist release $FACTORIUM_VERSION)`.
+    /// Run it in the service's repository with `TENCENTCLOUD_SECRET_ID`, `TENCENTCLOUD_SECRET_KEY` and `HOIST_OP_TOKEN` in the environment. For example, if the `shop` optokens Profile holds all three, deploy `v1.4.0` with `(exports=$(optokens env shop) && eval "$exports" && hoist release v1.4.0)`.
     ///
     /// In each region, in order:
     ///
