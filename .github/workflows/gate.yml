@@ -6,15 +6,14 @@ on:
   push:
   pull_request:
 env:
-  TAP_REV: "bafceafbdd3d6d0a4975831e623fc19f13c105d0"
+  TAP_REV: "d544709310d493d490cbd627c29e181bcca3a132"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_FROM_API: "1"
 jobs:
   gate:
     runs-on: macos-15
     steps:
-      # slimfit and truefit take a change against its merge base with
-      # origin/HEAD.
+      # The fits need history to find the merge base. Slimfit targets origin/main.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -31,7 +30,8 @@ jobs:
       # The nightly gate.sh runs, the one flux-toolchain names: the line
       # verify.sh names to install it, run when it names one.
       - name: The nightly gate.sh runs
-        run: sh -c "$(./verify.sh --toolchain 2>&1 >/dev/null | sed -n 's/.*Install it: //p')"
+        run: |
+          sh -c "$(./verify.sh --toolchain 2>&1 >/dev/null | sed -n 's/.*Install it: //p')"
       # The test runners slimfit drives.
       - uses: taiki-e/install-action@v2
         with:
