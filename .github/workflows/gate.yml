@@ -39,6 +39,14 @@ jobs:
       - name: The release's compilers
         run: |
           { packaging/release.sh doctor 2>&1 || true; } | sed -n 's/^    //p' | sh -e
+      # The Postgres the migrate tests start, the version tests/postgres.sh names.
+      - name: The tests' Postgres
+        env:
+          HOMEBREW_NO_INSTALL_FROM_API: ""
+        run: |
+          major=$(sed -n 's/^major=//p' tests/postgres.sh)
+          brew install "postgresql@$major"
+          echo "$(brew --prefix "postgresql@$major")/bin" >> "$GITHUB_PATH"
       # The test runners slimfit drives.
       - uses: taiki-e/install-action@v2
         with:
