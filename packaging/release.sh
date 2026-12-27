@@ -1,5 +1,4 @@
 #!/bin/sh
-# agent-cli skeleton 31, 55f18f3417bc8758: agent-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
 # One version of a tool for five platforms, released as `agent-cli help
 # release` says: the tool agent-cli.toml names, whose binary is the crate
 # crates/<name>. agent-cli releases itself with this file, and `agent-cli new`
@@ -12,14 +11,11 @@
 # host's heavy queue, in one worktree at the base's tip, then factorium tags
 # what they left at HEAD and upgrades the formula.
 #
-#   release.sh check          the all-in-one build checked (`cargo check`, no
-#                             link) for each platform built here, Linux and Windows,
-#                             on the pinned toolchain, with the C compilers
-#                             the cut builds with: what the cut compiles,
-#                             before it lands. Of the cut's tools it needs only
-#                             zig and cargo-xwin, and refuses as doctor does when
-#                             this Mac lacks one; the gate of a tool `agent-cli
-#                             new` made with a release runs it
+#   release.sh check          vet the descriptions, then check the all-in-one
+#                             build for Linux and Windows (`cargo check`, no
+#                             link) on the pinned toolchain with the release's
+#                             C compilers. The gate runs this step. It needs
+#                             zig and cargo-xwin and reports either missing.
 #   release.sh doctor         what this Mac lacks to build every platform, each
 #                             with the line that installs it; installs nothing
 #   release.sh build <vX.Y.Z> <outdir>
@@ -181,12 +177,16 @@ vet() {
         rule "is empty"
     else
         [ "${#DESC}" -le 80 ] || rule "is ${#DESC} characters, more than Homebrew's 80"
-        lower=$(echo "$DESC" | tr A-Z a-z)
+        lower=$(echo "$DESC" | tr '[:upper:]' '[:lower:]')
         case "$lower" in "$NAME"*) rule "starts with the tool's name, which brew shows beside it" ;; esac
         case "$lower" in *binary* | *"parses a command"*) rule "says how the tool is built (\`binary\`, \`parses a command\`), not what it does" ;; esac
         case "$DESC" in *.) rule "ends with a period" ;; esac
     fi
     if [ -f "$SKILL" ]; then
+        if [ "${#WHEN}" -gt 150 ]; then
+            echo "release: $SKILL's description is ${#WHEN} characters, more than the limit of 150" >&2
+            broken=yes
+        fi
         case "$WHEN" in
         "Use when"*) ;;
         *)
@@ -889,6 +889,7 @@ publish() {
 case "${1:-}" in
 check)
     [ $# -eq 1 ] || usage
+    vet || exit 1
     check
     echo "release: $NAME compiles for $PLATFORMS on $TOOLCHAIN"
     exit 0
