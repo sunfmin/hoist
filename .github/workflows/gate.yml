@@ -1,12 +1,10 @@
-# ./gate.sh off the host: on macOS, the only platform the fits ship for,
-# each fit gate.sh runs installed from Homebrew's sunfmin/tap at TAP_REV, the
-# one place their versions move.
+# The gate installs the fits, sendoff and Flux from one tap commit.
 name: gate
 on:
   push:
   pull_request:
 env:
-  TAP_REV: "d544709310d493d490cbd627c29e181bcca3a132"
+  TAP_REV: "7ae9381ea111b98ef7c24b2287c2a992ae497365"
   HOMEBREW_NO_AUTO_UPDATE: "1"
   HOMEBREW_NO_INSTALL_FROM_API: "1"
 jobs:
@@ -18,15 +16,16 @@ jobs:
         with:
           fetch-depth: 0
       - run: git remote set-head origin --auto
-      - name: The fits and Flux, from the tap at TAP_REV
+      - name: The fits, sendoff and Flux, from the tap at TAP_REV
         run: |
           brew tap sunfmin/tap
           git -C "$(brew --repo sunfmin/tap)" fetch -q origin "$TAP_REV"
           git -C "$(brew --repo sunfmin/tap)" checkout -q "$TAP_REV"
-          brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/flux-toolchain
+          brew install sunfmin/tap/slimfit sunfmin/tap/truefit sunfmin/tap/docfit sunfmin/tap/sendoff sunfmin/tap/flux-toolchain
           slimfit --version
           truefit --version
           docfit --version
+          sendoff --version
       # The nightly gate.sh runs, the one flux-toolchain names: the line
       # verify.sh names to install it, run when it names one.
       - name: The nightly gate.sh runs

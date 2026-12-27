@@ -3,7 +3,7 @@ How hoist itself is checked, and which file of its repository does what: for an 
 ## What runs when
 
 - The director coordinates work with `ringmaster`, runs `./gate.sh` once on the committed changes and pushes the default branch directly when it passes.
-- The gate runs `cargo fmt --all --check`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (descriptions and cross-compilation), `docfit check`, `truefit check` (stand-ins and promises), `./slow.sh` (the model and its traces), `slimfit check` (nextest and checks on the changes since `origin/main`) and the doctests.
+- The gate runs `cargo fmt --all --check`, `./verify.sh --gate` (Flux), clippy, `packaging/release.sh check` (descriptions and cross-compilation), `docfit check`, `truefit check` (stand-ins and promises), `sendoff check` (the macOS build and formula), `./slow.sh` (the model and its traces), `slimfit check` (nextest and checks on the changes since `origin/main`) and the doctests.
 - After a change to what the simulation covers, run `truefit sim` by hand. Commit changes to `.truefit/sim.reached.json` and the model's `.truefit/models/apply.json`. `truefit promise` reads those records for checks named `sim` or `model apply`.
 - `truefit contract --real tencentcloud` runs the same cases against the real cloud. It needs what the stand-in's `needs` names, a Tencent Cloud key in the optokens Profile `tencentcloud`; `tests/contract/real-ready` answers whether this host has it.
 
